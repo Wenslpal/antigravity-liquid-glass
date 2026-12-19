@@ -67,6 +67,10 @@
       '.webm': 'video/webm',
       '.mov': 'video/quicktime',
       '.m4v': 'video/mp4',
+      '.mp3': 'audio/mpeg',
+      '.ogg': 'audio/ogg',
+      '.wav': 'audio/wav',
+      '.flac': 'audio/flac',
     };
 
     function ensureDirs() {
@@ -77,6 +81,7 @@
       const ext = path.extname(filename || '').toLowerCase();
       if (ext === '.gif') return 'gif';
       if (ext === '.mp4' || ext === '.webm' || ext === '.mov' || ext === '.m4v') return 'video';
+      if (ext === '.mp3' || ext === '.ogg' || ext === '.wav' || ext === '.flac') return 'audio';
       if (ext === '.png' || ext === '.jpg' || ext === '.jpeg' || ext === '.webp' || ext === '.avif') return 'image';
       return 'none';
     }

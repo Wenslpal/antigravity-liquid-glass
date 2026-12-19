@@ -75,6 +75,8 @@
   };
 
   const SOUND_PACKS = {
+    hm1: { label: 'HM1 Arcade', desc: 'Original HM1 letter, menu & confirm WAVs' },
+    hm2: { label: 'HM2 Combat', desc: 'Original HM2 lock, punch, hit & shotgun' },
     thock: { label: 'Thock Pro', desc: 'Deep creamy mech + combo resonance' },
     glass: { label: 'Liquid Harp', desc: 'Harmonic glass drops climbing scale' },
     synth: { label: 'Neon Synth', desc: 'Velocity-sensitive analog pluck' },
@@ -99,29 +101,31 @@
   const HOTLINE_MASKS = {
     richard: {
       label: 'Richard',
-      role: 'Classic Miami Neon',
+      role: 'Classic Rooster',
       preset: 'hotline-neon',
-      soundPack: 'thock',
+      soundPack: 'hm1',
       trailMode: 'fluid',
       sparkA: '#ff2a85',
       sparkB: '#00f5ff',
       shake: 0.45,
       scanlines: false,
+      selectSfx: 'menuAccept',
     },
     tony: {
       label: 'Tony',
-      role: 'Heavy Shake + Bass Punch',
+      role: 'Fists + Heavy Shake',
       preset: 'sunset-vapor',
-      soundPack: 'thock',
+      soundPack: 'hm2',
       trailMode: 'fluid',
       sparkA: '#ff3b30',
       sparkB: '#ffcc00',
       shake: 1.0,
       scanlines: false,
+      selectSfx: 'punch',
     },
     biker: {
       label: 'Biker',
-      role: 'Toxic Cyan + Synth Blade',
+      role: 'Cyan Synth Blade',
       preset: 'ocean-silk',
       soundPack: 'synth',
       trailMode: 'aurora',
@@ -129,30 +133,185 @@
       sparkB: '#ff2a85',
       shake: 0.65,
       scanlines: false,
+      selectSfx: 'lock',
     },
     rasmus: {
       label: 'Rasmus',
-      role: 'Midnight Coder + Harp',
+      role: 'Owl + Glass Harp',
       preset: 'obsidian-prism',
       soundPack: 'glass',
       trailMode: 'ripples',
-      sparkA: '#a855f7',
+      sparkA: '#ffe600',
       sparkB: '#38bdf8',
       shake: 0.3,
       scanlines: false,
+      selectSfx: 'glass',
     },
     richter: {
       label: 'Richter',
-      role: 'Dark VHS Noir + Click',
+      role: 'Rat + VHS Noir',
       preset: 'obsidian-prism',
-      soundPack: 'retro',
+      soundPack: 'hm1',
       trailMode: 'off',
       sparkA: '#94a3b8',
       sparkB: '#e2e8f0',
       shake: 0,
       scanlines: true,
+      selectSfx: 'vhsIn',
+    },
+    mark: {
+      label: 'Mark',
+      role: 'Bear + Thock Pro',
+      preset: 'sunset-vapor',
+      soundPack: 'thock',
+      trailMode: 'fluid',
+      sparkA: '#f59e0b',
+      sparkB: '#ef4444',
+      shake: 0.75,
+      scanlines: false,
+      selectSfx: 'shotgun',
+    },
+    corey: {
+      label: 'Corey',
+      role: 'Zebra + Prism',
+      preset: 'aurora-glass',
+      soundPack: 'hm1',
+      trailMode: 'aurora',
+      sparkA: '#ffffff',
+      sparkB: '#38bdf8',
+      shake: 0.4,
+      scanlines: false,
+      selectSfx: 'menuAccept',
+    },
+    alex: {
+      label: 'Alex & Ash',
+      role: 'Swan + Combat',
+      preset: 'emerald-mist',
+      soundPack: 'hm2',
+      trailMode: 'fluid',
+      sparkA: '#46f5c0',
+      sparkB: '#ff7b00',
+      shake: 0.8,
+      scanlines: false,
+      selectSfx: 'hit',
+    },
+    dennis: {
+      label: 'Dennis',
+      role: 'Wolf + Midnight',
+      preset: 'obsidian-prism',
+      soundPack: 'thock',
+      trailMode: 'ripples',
+      sparkA: '#c084fc',
+      sparkB: '#f43f5e',
+      shake: 0.55,
+      scanlines: false,
+      selectSfx: 'hit',
+    },
+    aubrey: {
+      label: 'Aubrey',
+      role: 'Pig + Miami Heat',
+      preset: 'hotline-neon',
+      soundPack: 'hm2',
+      trailMode: 'fluid',
+      sparkA: '#ff66b2',
+      sparkB: '#ffd166',
+      shake: 0.7,
+      scanlines: false,
+      selectSfx: 'shotgun',
     },
   };
+
+  function getHmPack() {
+  }
+
+  function getHmSprite(key) {
+    const p = getHmPack();
+    return (p && p.sprites && p.sprites[key]) || '';
+  }
+
+  const sfxBufferCache = new Map();
+  const sfxDecodePending = new Map();
+
+  function b64ToArrayBuffer(b64) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function getGameSfxBuffer(ctx, key) {
+    if (sfxBufferCache.has(key)) return Promise.resolve(sfxBufferCache.get(key));
+    if (sfxDecodePending.has(key)) return sfxDecodePending.get(key);
+    const pack = getHmPack();
+    const b64 = pack && pack.sounds && pack.sounds[key];
+    if (!b64) return Promise.resolve(null);
+    const prom = ctx.decodeAudioData(b64ToArrayBuffer(b64))
+      .then((buf) => {
+        sfxBufferCache.set(key, buf);
+        sfxDecodePending.delete(key);
+        return buf;
+      })
+      .catch(() => {
+        sfxDecodePending.delete(key);
+        return null;
+      });
+    sfxDecodePending.set(key, prom);
+    return prom;
+  }
+
+  function playGameSfx(key, volMult = 1.0, rate = 1.0, pan = 0) {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled) return false;
+    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.38)));
+    if (vol <= 0.01) return false;
+    const pack = getHmPack();
+    if (!pack || !pack.sounds || !pack.sounds[key]) return false;
+    const ctx = getAudioCtx();
+    if (!ctx) return false;
+
+    const trigger = (buf) => {
+      if (!buf) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = Math.max(0.55, Math.min(1.65, rate));
+        const gain = ctx.createGain();
+        // Soft, balanced master headroom so game WAVs never blast over music/voice
+        gain.gain.value = Math.min(0.65, vol * volMult * 0.46);
+        const out = makePanner(ctx, pan);
+        src.connect(gain);
+        gain.connect(out);
+        src.start(0);
+      } catch {}
+    };
+
+    const runTrigger = (buf) => {
+      if (!buf) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(() => trigger(buf)).catch(() => {});
+      } else {
+        trigger(buf);
+      }
+    };
+
+    if (sfxBufferCache.has(key)) {
+      runTrigger(sfxBufferCache.get(key));
+    } else {
+      void getGameSfxBuffer(ctx, key).then(runTrigger);
+    }
+    return true;
+  }
+
+  function preloadGameSfx() {
+    const pack = getHmPack();
+    if (!pack || !pack.sounds) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    for (const k of Object.keys(pack.sounds)) {
+      void getGameSfxBuffer(ctx, k);
+    }
+  }
 
   let currentState = null;
   let studioOpen = false;
@@ -172,9 +331,16 @@
   let hmStageTimer = null;
   let hmSceneIndex = 1;
   let hmLastStageTs = 0;
+  let hmLastVhsTs = 0;
+  let hmKnownWorkedCount = -1;
   let hmBootTs = Date.now();
   let bpmEnergy = 0;
   let bpmRaf = 0;
+  let parallaxX = 0;
+  let parallaxY = 0;
+  let targetParallaxX = 0;
+  let targetParallaxY = 0;
+  let parallaxRaf = 0;
   let pendingPatch = {};
   let isDraggingSlider = false;
   let saveDebounce = null;
@@ -229,7 +395,7 @@
     if (!cfg || !cfg.enabled) return;
     const pack = cfg.soundPack || 'thock';
     if (pack === 'off') return;
-    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.38)));
+    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.22)));
     if (vol <= 0.01) return;
 
     const nowMs = performance.now();
@@ -256,6 +422,7 @@
 
     if (kind === 'ui') {
       if (cfg.uiSounds === false) return;
+      if (playGameSfx('menuUp', 0.26, 0.96 + Math.random() * 0.1, 0)) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -272,7 +439,8 @@
     }
 
     if (kind === 'vhs') {
-      // Synthesized VHS tape rewind / tracking whir
+      if (playGameSfx('vhsIn', 0.36, 1.0, 0)) return;
+      // Fallback synthesized VHS whir
       const dur = 0.24;
       const bufSize = Math.floor(ctx.sampleRate * dur);
       const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
@@ -300,7 +468,8 @@
     }
 
     if (kind === 'stageclear') {
-      // Iconic synthwave Hotline Miami floor-clear arpeggio
+      if (playGameSfx('floorCleared', 0.42, 1.0, 0)) return;
+      // Fallback synthwave floor-clear arpeggio
       const arp = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99];
       arp.forEach((f, i) => {
         const osc = ctx.createOscillator();
@@ -325,7 +494,8 @@
     }
 
     if (kind === 'tony-punch') {
-      // Deep sub-bass punch for Tony mask on Enter
+      if (playGameSfx('punch', 0.42, 0.95 + Math.random() * 0.1, 0)) return;
+      // Fallback sub-bass punch
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -341,6 +511,8 @@
     }
 
     if (kind === 'send') {
+      if (pack === 'hm1' && playGameSfx('menuAccept', 0.44, 1.0, 0)) return;
+      if (pack === 'hm2' && playGameSfx('shotgun', 0.34, 1.0, 0)) return;
       const chords = {
         thock: [220, 329.63, 440, 659.25],
         glass: [523.25, 659.25, 783.99, 1046.5],
@@ -365,6 +537,26 @@
         osc.stop(st + 0.3);
       });
       return;
+    }
+
+    if (pack === 'hm1') {
+      const pan = dynEnabled ? keyPan(rawKey) : 0;
+      if (kind === 'back') {
+        if (playGameSfx('menuBack', 0.52, 0.96 + Math.random() * 0.1, pan)) return;
+      } else if (kind === 'space') {
+        if (playGameSfx('menuDown', 0.52, 0.92 + Math.random() * 0.12, pan)) return;
+      } else {
+        if (playGameSfx('letter', 0.56, (0.94 + Math.random() * 0.12) * pitchLift, pan)) return;
+      }
+    } else if (pack === 'hm2') {
+      const pan = dynEnabled ? keyPan(rawKey) : 0;
+      if (kind === 'back') {
+        if (playGameSfx('hit', 0.45, 0.95 + Math.random() * 0.12, pan)) return;
+      } else if (kind === 'space') {
+        if (playGameSfx('punch', 0.54, 0.94 + Math.random() * 0.12, pan)) return;
+      } else {
+        if (playGameSfx('lock', 0.48, (0.92 + Math.random() * 0.14) * pitchLift, pan)) return;
+      }
     }
 
     if (pack === 'thock') {
@@ -512,10 +704,12 @@
   let fluidPhase = 0;
   let prevMouse = { x: -1, y: -1 };
 
+  const FLUID_SCALE = 0.33;
+
   function resizeFluidCanvas() {
     if (!fluidCanvas) return;
-    fluidCanvas.width = Math.max(320, Math.floor(window.innerWidth * 0.5));
-    fluidCanvas.height = Math.max(200, Math.floor(window.innerHeight * 0.5));
+    fluidCanvas.width = Math.max(240, Math.floor(window.innerWidth * FLUID_SCALE));
+    fluidCanvas.height = Math.max(160, Math.floor(window.innerHeight * FLUID_SCALE));
   }
 
   let fluidIdleFrames = 0;
@@ -538,41 +732,43 @@
     const pal = preset.palette || [[45, 195, 255], [175, 85, 255], [35, 230, 185]];
     const colorIdx = Math.floor((fluidPhase * 1.4 + Math.random() * 0.6) % pal.length);
     const col = pal[colorIdx];
-    const sizeBase = Number(cfg.trailSize ?? 85) * 0.5;
+    const sizeBase = Number(cfg.trailSize ?? 85) * FLUID_SCALE;
     const speed = Math.hypot(vx, vy);
     const intensity = Math.max(0.1, Math.min(1.0, Number(cfg.trailIntensity ?? 0.52)));
 
     if (mode === 'ripples') {
       fluidPuffs.push({
         kind: 'ripple',
-        x: x * 0.5,
-        y: y * 0.5,
-        vx: vx * 0.04,
-        vy: vy * 0.04,
-        r: Math.max(10, sizeBase * 0.25),
-        maxR: sizeBase * (1.7 + Math.min(1.0, speed * 0.035)) * boost,
-        alpha: Math.min(0.55, (0.32 + speed * 0.006) * intensity),
+        x: x * FLUID_SCALE,
+        y: y * FLUID_SCALE,
+        vx: vx * 0.025,
+        vy: vy * 0.025,
+        r: Math.max(8, sizeBase * 0.25),
+        maxR: sizeBase * (1.7 + Math.min(1.0, speed * 0.03)) * boost,
+        alpha: Math.min(0.5, (0.3 + speed * 0.005) * intensity),
         col,
       });
     } else {
-      const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 1.1;
+      const angle = Math.atan2(vy, vx) + (Math.random() - 0.5) * 0.8;
+      const cvx = Math.max(-2.2, Math.min(2.2, vx * 0.035));
+      const cvy = Math.max(-2.2, Math.min(2.2, vy * 0.035));
       fluidPuffs.push({
         kind: mode,
-        x: x * 0.5 + (Math.random() - 0.5) * 12,
-        y: y * 0.5 + (Math.random() - 0.5) * 12,
-        vx: vx * 0.12 + Math.cos(angle + 1.1) * (0.5 + Math.random() * 0.9),
-        vy: vy * 0.12 + Math.sin(angle + 1.1) * (0.5 + Math.random() * 0.9),
-        r: sizeBase * (0.68 + Math.random() * 0.45) * boost,
-        grow: mode === 'aurora' ? 0.95 : 0.62,
-        alpha: Math.min(0.42, (0.22 + Math.min(0.18, speed * 0.005)) * intensity),
+        x: x * FLUID_SCALE + (Math.random() - 0.5) * 6,
+        y: y * FLUID_SCALE + (Math.random() - 0.5) * 6,
+        vx: cvx + Math.cos(angle + 0.9) * (0.18 + Math.random() * 0.32),
+        vy: cvy + Math.sin(angle + 0.9) * (0.18 + Math.random() * 0.32),
+        r: sizeBase * (0.68 + Math.random() * 0.4) * boost,
+        grow: mode === 'aurora' ? 0.48 : 0.32,
+        alpha: Math.min(0.38, (0.20 + Math.min(0.15, speed * 0.004)) * intensity),
         col,
-        spin: (Math.random() - 0.5) * 0.055,
+        spin: (Math.random() - 0.5) * 0.03,
         angle: Math.random() * Math.PI * 2,
       });
     }
 
-    if (fluidPuffs.length > 48) {
-      fluidPuffs.splice(0, fluidPuffs.length - 48);
+    if (fluidPuffs.length > 24) {
+      fluidPuffs.splice(0, fluidPuffs.length - 24);
     }
   }
 
@@ -597,7 +793,7 @@
 
     if (fluidPuffs.length === 0) {
       fluidIdleFrames++;
-      if (fluidIdleFrames > 90) {
+      if (fluidIdleFrames > 35) {
         fluidCtx.clearRect(0, 0, fluidCanvas.width, fluidCanvas.height);
         return;
       }
@@ -756,7 +952,7 @@
     const finalPower = power * mult;
     if (finalPower <= 0.05) return;
 
-    const px = Math.min(7, Math.max(1.5, finalPower * 5.2));
+    const px = Math.min(2.6, Math.max(0.8, finalPower * 2.2));
     document.documentElement.style.setProperty('--lbg-shake-px', `${px.toFixed(1)}px`);
     document.documentElement.classList.remove('ag-lbg-shaking');
     void document.documentElement.offsetWidth;
@@ -784,15 +980,42 @@
     }
   }
 
+  function updateMaskVisuals() {
+    const cfg = currentState && currentState.config;
+    const maskKey = (cfg && cfg.hmMask) || 'richard';
+    const maskSrc = getHmSprite(`mask_${maskKey}`);
+
+    const fab = document.getElementById(FAB_ID);
+    if (fab && maskSrc) {
+      fab.innerHTML = `<img src="${maskSrc}" alt="${maskKey}" class="hm-fab-mask" />`;
+    }
+
+    const hudMask = document.getElementById('ag-hm-hud-mask');
+    if (hudMask && maskSrc) {
+      hudMask.src = maskSrc;
+      hudMask.style.display = 'block';
+    }
+  }
+
   function ensureHotlineOverlays() {
+    const maskKey = (currentState && currentState.config && currentState.config.hmMask) || 'richard';
+    const maskSrc = getHmSprite(`mask_${maskKey}`);
+    const vcrPlaySrc = getHmSprite('vcr_play');
+    const goSrc = getHmSprite('go_arrow');
+
     if (!document.getElementById('ag-lbg-hm-hud')) {
       const hud = document.createElement('div');
       hud.id = 'ag-lbg-hm-hud';
       hud.innerHTML = `
-        <div class="hm-combo-row"><span class="hm-x" id="ag-hm-x">x2</span><span class="hm-label" id="ag-hm-lbl">COMBO!</span></div>
-        <div class="hm-bar-track"><div class="hm-bar-fill" id="ag-hm-bar"></div></div>
-        <div class="hm-score" id="ag-hm-score">0 PTS</div>
-        <div class="hm-bonus" id="ag-hm-bonus"></div>
+        <div class="hm-hud-flex">
+          <div class="hm-hud-text">
+            <div class="hm-combo-row"><span class="hm-x" id="ag-hm-x">x2</span><span class="hm-label" id="ag-hm-lbl">COMBO!</span></div>
+            <div class="hm-bar-track"><div class="hm-bar-fill" id="ag-hm-bar"></div></div>
+            <div class="hm-score" id="ag-hm-score">0 PTS</div>
+            <div class="hm-bonus" id="ag-hm-bonus"></div>
+          </div>
+          <img id="ag-hm-hud-mask" class="hm-hud-mask" src="${maskSrc}" alt="" style="display:${maskSrc ? 'block' : 'none'};" />
+        </div>
       `;
       document.body.appendChild(hud);
     }
@@ -802,7 +1025,7 @@
       vhs.innerHTML = `
         <div class="hm-vhs-band"></div>
         <div class="hm-vhs-stamp">
-          <span class="hm-vhs-play">PLAY &#9654;</span>
+          ${vcrPlaySrc ? `<img src="${vcrPlaySrc}" class="hm-vcr-img" alt="PLAY" />` : `<span class="hm-vhs-play">PLAY &#9654;</span>`}
           <span class="hm-vhs-scene" id="ag-hm-vhs-scene">SCENE 01</span>
           <span class="hm-vhs-rec">REC &#9679;</span>
         </div>
@@ -813,7 +1036,10 @@
       const st = document.createElement('div');
       st.id = 'ag-lbg-hm-stage';
       st.innerHTML = `
-        <div class="hm-stage-main">STAGE CLEAR</div>
+        <div class="hm-stage-row">
+          <div class="hm-stage-main">STAGE CLEAR</div>
+          ${goSrc ? `<img src="${goSrc}" class="hm-go-arrow" alt="GO!" />` : ''}
+        </div>
         <div class="hm-stage-sub" id="ag-hm-stage-sub">RANK S &bull; FLOOR CLEARED</div>
       `;
       document.body.appendChild(st);
@@ -838,7 +1064,14 @@
     if (!hud || !xEl || !lblEl || !barEl || !scoreEl || !bonusEl) return;
 
     if (isSend) {
-      const bonus = Math.max(250, hmComboCount * 120);
+      // Only show send bonus if user actually built a real typing streak (>= 10 keys)
+      if (hmComboCount < 10) {
+        hmComboCount = 0;
+        clearTimeout(hmComboTimer);
+        hud.classList.remove('visible');
+        return;
+      }
+      const bonus = hmComboCount * 100;
       hmScore += bonus;
       scoreEl.textContent = `${hmScore.toLocaleString('en-US')} PTS`;
       bonusEl.textContent = `+${bonus.toLocaleString('en-US')} SENT!`;
@@ -849,33 +1082,35 @@
       hmComboCount = 0;
       clearTimeout(hmComboTimer);
       clearTimeout(hmHudHideTimer);
-      hmHudHideTimer = setTimeout(() => hud.classList.remove('visible'), 1750);
+      hmHudHideTimer = setTimeout(() => hud.classList.remove('visible'), 1450);
       return;
     }
 
     hmComboCount++;
-    hmScore += 15 + Math.min(85, hmComboCount * 4);
+    hmScore += 10 + Math.min(60, hmComboCount * 2);
 
-    if (hmComboCount >= 2) {
+    // Trigger HUD much more rarely: only after 10+ consecutive fast keys, bumping only every 5 keys
+    if (hmComboCount >= 10) {
       const tier =
-        hmComboCount >= 40 ? 'GODLIKE!' :
-        hmComboCount >= 25 ? 'EXECUTION!' :
-        hmComboCount >= 14 ? 'BRUTAL!' :
-        hmComboCount >= 7 ? 'CRUSHING!' : 'COMBO!';
+        hmComboCount >= 55 ? 'GODLIKE!' :
+        hmComboCount >= 35 ? 'EXECUTION!' :
+        hmComboCount >= 22 ? 'BRUTAL!' : 'COMBO!';
       xEl.textContent = `x${hmComboCount}`;
       lblEl.textContent = tier;
       scoreEl.textContent = `${hmScore.toLocaleString('en-US')} PTS`;
       bonusEl.textContent = '';
 
       hud.classList.add('visible');
-      hud.classList.remove('bump');
-      void hud.offsetWidth;
-      hud.classList.add('bump');
+      if (hmComboCount === 10 || hmComboCount % 5 === 0) {
+        hud.classList.remove('bump');
+        void hud.offsetWidth;
+        hud.classList.add('bump');
+      }
 
       barEl.style.transition = 'none';
       barEl.style.transform = 'scaleX(1)';
       void barEl.offsetWidth;
-      barEl.style.transition = 'transform 2.6s linear';
+      barEl.style.transition = 'transform 1.65s linear';
       barEl.style.transform = 'scaleX(0)';
     }
 
@@ -884,7 +1119,7 @@
     hmComboTimer = setTimeout(() => {
       hmComboCount = 0;
       hud.classList.remove('visible');
-    }, 2650);
+    }, 1700);
   }
 
   function triggerVhsSwitch(sceneLabel = '') {
@@ -896,6 +1131,8 @@
     if (!vhs || !scEl) return;
 
     hmSceneIndex = (hmSceneIndex % 24) + 1;
+    hmLastVhsTs = Date.now();
+    hmKnownWorkedCount = -1;
     const clean = (sceneLabel || '').replace(/\s+/g, ' ').trim().slice(0, 26);
     scEl.textContent = clean ? `CH-${String(hmSceneIndex).padStart(2, '0')} // ${clean.toUpperCase()}` : `SCENE ${String(hmSceneIndex).padStart(2, '0')}`;
 
@@ -940,6 +1177,33 @@
     const maskDef = HOTLINE_MASKS[cfg.hmMask || 'richard'];
     const c1 = (maskDef && maskDef.sparkA) || '#ff2a85';
     const c2 = (maskDef && maskDef.sparkB) || '#00f5ff';
+    const crossSrc = getHmSprite('crosshair');
+
+    if (crossSrc) {
+      const img = document.createElement('img');
+      img.src = crossSrc;
+      img.className = 'ag-lbg-reticle-sprite';
+      img.style.left = `${x}px`;
+      img.style.top = `${y}px`;
+      img.style.setProperty('--ret-c1', c1);
+      img.style.setProperty('--ret-c2', c2);
+      fxLayer.appendChild(img);
+
+      const ring = document.createElement('span');
+      ring.className = 'ag-lbg-reticle-ring';
+      ring.style.left = `${x}px`;
+      ring.style.top = `${y}px`;
+      ring.style.setProperty('--ret-c1', c1);
+      ring.style.setProperty('--ret-c2', c2);
+      fxLayer.appendChild(ring);
+
+      if (cfg.uiSounds !== false) {
+        playGameSfx('lock', 0.12, 1.05 + Math.random() * 0.14, ((x / (window.innerWidth || 1280)) - 0.5) * 0.9);
+      }
+
+      setTimeout(() => { img.remove(); ring.remove(); }, 380);
+      return;
+    }
 
     const el = document.createElement('div');
     el.className = 'ag-lbg-reticle';
@@ -949,6 +1213,263 @@
     el.style.setProperty('--ret-c2', c2);
     fxLayer.appendChild(el);
     setTimeout(() => el.remove(), 360);
+  }
+
+  // --- OST Radio Player + Profile Slots + Focus Mode (v7) ---
+  const SLOT_KEYS = [
+    'mode', 'preset', 'mediaFile', 'mediaType', 'mediaBlur', 'mediaOpacity',
+    'mediaBrightness', 'glassBlur', 'surfaceOpacity', 'scrimOpacity', 'iridescence',
+    'animSpeed', 'chatFontSize', 'textStyle', 'hotlineSway', 'sidebarGlow',
+    'typingFx', 'composerAlwaysGlow', 'trailMode', 'trailIntensity', 'trailSize',
+    'trailDecay', 'soundPack', 'soundVolume', 'dynamicAudio', 'uiSounds',
+    'hmMask', 'hmCombo', 'hmVhs', 'hmStageClear', 'hmBpmPulse', 'hmReticle',
+    'hmShake', 'hmScanlines',
+  ];
+
+  const DEFAULT_PROFILES = {
+    1: { name: 'Hotline Drive', data: { preset: 'hotline-neon', hmMask: 'richard', textStyle: 'hotline', soundPack: 'hm1', trailMode: 'fluid', hmScanlines: false, scrimOpacity: 0.30 } },
+    2: { name: 'Night Focus', data: { preset: 'obsidian-prism', hmMask: 'rasmus', textStyle: 'clean', soundPack: 'thock', trailMode: 'off', hmCombo: false, hmReticle: false, hmShake: false, scrimOpacity: 0.42 } },
+    3: { name: 'Biker Cyber', data: { preset: 'ocean-silk', hmMask: 'biker', textStyle: 'hotline', soundPack: 'synth', trailMode: 'aurora', hmScanlines: false, scrimOpacity: 0.28 } },
+    4: { name: 'VHS Noir', data: { preset: 'obsidian-prism', hmMask: 'richter', textStyle: 'hotline', soundPack: 'hm2', trailMode: 'ripples', hmScanlines: true, scrimOpacity: 0.38 } },
+  };
+
+  let ostAudioEl = null;
+  let ostTrackIdx = 0;
+  let ostPlaying = false;
+  let ostMuffled = false;
+  let ostSourceNode = null;
+  let ostFilterNode = null;
+  let ostGainNode = null;
+  let ostToastTimer = null;
+
+  function showToast(text) {
+    let el = document.getElementById('ag-lbg-toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ag-lbg-toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(ostToastTimer);
+    ostToastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  function getOstTracks() {
+    const pack = getHmPack();
+    const list = [];
+    const seen = new Set();
+    if (pack && Array.isArray(pack.ostTracks)) {
+      for (const t of pack.ostTracks) {
+        if (t && t.file && !seen.has(t.file)) {
+          seen.add(t.file);
+          list.push(t);
+        }
+      }
+    }
+    if (currentState && Array.isArray(currentState.mediaList)) {
+      for (const m of currentState.mediaList) {
+        if (m && m.type === 'audio' && m.name && !seen.has(m.name)) {
+          seen.add(m.name);
+          list.push({ file: m.name, title: m.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), game: 'LOCAL' });
+        }
+      }
+    }
+    return list;
+  }
+
+  function resolveOstUrl(filename) {
+    if (!currentState || !filename) return '';
+    // Derive base URL from mediaUrl or mediaList (reuses running main_hook 127.0.0.1 server)
+    const sampleUrl = currentState.mediaUrl || (currentState.mediaList && currentState.mediaList[0] && currentState.mediaList[0].url) || '';
+    const m = sampleUrl.match(/^(http:\/\/127\.0\.0\.1:\d+\/media\/[^/]+\/)/);
+    if (m) return `${m[1]}${encodeURIComponent(filename)}`;
+    return '';
+  }
+
+  function ensureOstAudio() {
+    if (!ostAudioEl) {
+      ostAudioEl = document.createElement('audio');
+      ostAudioEl.crossOrigin = 'anonymous';
+      ostAudioEl.preload = 'none';
+      ostAudioEl.addEventListener('ended', () => ostPlayIndex(ostTrackIdx + 1, true));
+      ostAudioEl.addEventListener('error', () => {
+        ostPlaying = false;
+        showToast('Restart Antigravity once to enable MP3 streaming');
+        if (studioOpen) renderStudio();
+      });
+    }
+    const ctx = getAudioCtx();
+    if (ctx && !ostSourceNode) {
+      try {
+        ostSourceNode = ctx.createMediaElementSource(ostAudioEl);
+        ostFilterNode = ctx.createBiquadFilter();
+        ostFilterNode.type = 'lowpass';
+        ostFilterNode.frequency.value = ostMuffled ? 520 : 20000;
+        ostFilterNode.Q.value = 1.4;
+        ostGainNode = ctx.createGain();
+        ostGainNode.gain.value = Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25);
+        ostSourceNode.connect(ostFilterNode);
+        ostFilterNode.connect(ostGainNode);
+        ostGainNode.connect(ctx.destination);
+      } catch {
+        ostAudioEl.volume = Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25);
+      }
+    }
+    return ostAudioEl;
+  }
+
+  function applyOstAudioParams() {
+    const vol = Math.max(0, Math.min(1, Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25)));
+    if (ostGainNode) {
+      ostGainNode.gain.setTargetAtTime(vol, getAudioCtx().currentTime, 0.04);
+    } else if (ostAudioEl) {
+      ostAudioEl.volume = vol;
+    }
+    if (ostFilterNode && audioCtx) {
+      ostFilterNode.frequency.setTargetAtTime(ostMuffled ? 520 : 20000, audioCtx.currentTime, 0.08);
+    }
+  }
+
+  function ostPlayIndex(idx, autoPlay = true) {
+    const tracks = getOstTracks();
+    if (tracks.length === 0) {
+      showToast('No OST tracks found');
+      return;
+    }
+    ostTrackIdx = ((idx % tracks.length) + tracks.length) % tracks.length;
+    const track = tracks[ostTrackIdx];
+    const url = resolveOstUrl(track.file);
+    if (!url) {
+      showToast('Media server URL unavailable');
+      return;
+    }
+    const audio = ensureOstAudio();
+    applyOstAudioParams();
+    if (audio.src !== url) {
+      audio.src = url;
+    }
+    if (autoPlay) {
+      const ctx = getAudioCtx();
+      if (ctx && ctx.state === 'suspended') void ctx.resume();
+      audio.play().then(() => {
+        ostPlaying = true;
+        void savePatch({ ostLastTrack: track.file }, false);
+        showToast(`OST: ${track.title}`);
+        if (studioOpen) renderStudio();
+      }).catch(() => {
+        ostPlaying = false;
+        showToast('Audio playback blocked — click Play again');
+        if (studioOpen) renderStudio();
+      });
+    }
+  }
+
+  function ostTogglePlay() {
+    const tracks = getOstTracks();
+    if (tracks.length === 0) return;
+    const audio = ensureOstAudio();
+    if (!audio.src) {
+      const saved = currentState && currentState.config && currentState.config.ostLastTrack;
+      const found = saved ? tracks.findIndex((t) => t.file === saved) : 0;
+      ostPlayIndex(found >= 0 ? found : 0, true);
+      return;
+    }
+    if (ostPlaying && !audio.paused) {
+      audio.pause();
+      ostPlaying = false;
+    } else {
+      const ctx = getAudioCtx();
+      if (ctx && ctx.state === 'suspended') void ctx.resume();
+      audio.play().then(() => {
+        ostPlaying = true;
+        if (studioOpen) renderStudio();
+      }).catch(() => {});
+    }
+    if (studioOpen) renderStudio();
+  }
+
+  function ostToggleMuffle() {
+    ostMuffled = !ostMuffled;
+    applyOstAudioParams();
+    showToast(ostMuffled ? 'OST: Hotline Club Muffle ON' : 'OST: Full Spectrum');
+    if (studioOpen) renderStudio();
+  }
+
+  function toggleFocusMode() {
+    const cfg = currentState && currentState.config;
+    if (!cfg) return;
+    const entering = !cfg.focusMode;
+    if (entering) {
+      const snapshot = {
+        textStyle: cfg.textStyle,
+        hotlineSway: cfg.hotlineSway,
+        trailMode: cfg.trailMode,
+        typingFx: cfg.typingFx,
+        hmCombo: cfg.hmCombo,
+        hmVhs: cfg.hmVhs,
+        hmStageClear: cfg.hmStageClear,
+        hmBpmPulse: cfg.hmBpmPulse,
+        hmReticle: cfg.hmReticle,
+        hmShake: cfg.hmShake,
+        hmScanlines: cfg.hmScanlines,
+        soundPack: cfg.soundPack,
+        uiSounds: cfg.uiSounds,
+      };
+      if (ostPlaying) { ostMuffled = true; applyOstAudioParams(); }
+      void savePatch({
+        focusMode: true,
+        focusSnapshot: snapshot,
+        textStyle: 'clean',
+        hotlineSway: false,
+        trailMode: 'off',
+        typingFx: false,
+        hmCombo: false,
+        hmVhs: false,
+        hmStageClear: false,
+        hmBpmPulse: false,
+        hmReticle: false,
+        hmShake: false,
+        hmScanlines: false,
+        soundPack: 'off',
+        uiSounds: false,
+      }, true);
+      showToast('FOCUS MODE ON (Ctrl+Shift+H to exit)');
+    } else {
+      const snap = (cfg.focusSnapshot && typeof cfg.focusSnapshot === 'object') ? cfg.focusSnapshot : {
+        textStyle: 'hotline', hotlineSway: true, trailMode: 'fluid', typingFx: true,
+        hmCombo: true, hmVhs: true, hmStageClear: true, hmBpmPulse: true,
+        hmReticle: true, hmShake: true, soundPack: 'hm1', uiSounds: true,
+      };
+      if (ostPlaying) { ostMuffled = false; applyOstAudioParams(); }
+      void savePatch({ ...snap, focusMode: false }, true);
+      showToast('HOTLINE MODE RESTORED');
+    }
+  }
+
+  function saveProfileSlot(slotNum) {
+    const cfg = currentState && currentState.config;
+    if (!cfg) return;
+    const profiles = { ...(cfg.profiles && typeof cfg.profiles === 'object' ? cfg.profiles : {}) };
+    const snap = {};
+    for (const k of SLOT_KEYS) {
+      if (cfg[k] !== undefined) snap[k] = cfg[k];
+    }
+    const existingName = (profiles[slotNum] && profiles[slotNum].name) || (DEFAULT_PROFILES[slotNum] && DEFAULT_PROFILES[slotNum].name) || `Slot ${slotNum}`;
+    profiles[slotNum] = { name: existingName, data: snap, savedAt: Date.now() };
+    void savePatch({ profiles, activeSlot: slotNum }, true);
+    showToast(`Saved Slot ${slotNum}: ${existingName}`);
+  }
+
+  function loadProfileSlot(slotNum) {
+    const cfg = currentState && currentState.config;
+    if (!cfg) return;
+    const profiles = (cfg.profiles && typeof cfg.profiles === 'object') ? cfg.profiles : {};
+    const entry = profiles[slotNum] || DEFAULT_PROFILES[slotNum];
+    if (!entry || !entry.data) return;
+    void savePatch({ ...entry.data, activeSlot: slotNum, focusMode: false, enabled: true }, true);
+    triggerVhsSwitch(`SLOT ${slotNum}: ${entry.name}`);
+    showToast(`Loaded Slot ${slotNum}: ${entry.name}`);
   }
 
   function ensureBaseStyles() {
@@ -1048,26 +1569,22 @@
         box-shadow: 0 0 14px rgba(0, 245, 255, 0.38), 0 0 10px rgba(255, 42, 133, 0.28) !important;
       }
 
-      /* Chat collapsible/thinking/status bars (e.g. "Worked for 10m >", "1 file changed") */
+      /* Chat collapsible/thinking/status bars (zero nested backdrop-filter lag!) */
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(120deg, rgba(22, 32, 56, 0.34) 0%, rgba(44, 22, 62, 0.30) 50%, rgba(16, 42, 58, 0.34) 100%) !important;
-        background-size: 260% 260% !important;
-        backdrop-filter: blur(18px) saturate(1.8) !important;
-        -webkit-backdrop-filter: blur(18px) saturate(1.8) !important;
+        background-image: linear-gradient(120deg, rgba(22, 32, 56, 0.52) 0%, rgba(44, 22, 62, 0.48) 50%, rgba(16, 42, 58, 0.52) 100%) !important;
         border: 1px solid rgba(255, 255, 255, 0.14) !important;
         border-radius: 12px !important;
-        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
-        animation: agLbgCardFlow 11s ease-in-out infinite !important;
-        transition: border-color 0.22s ease, box-shadow 0.22s ease, filter 0.22s ease !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, background-image 0.2s ease !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover {
-        background-image: linear-gradient(120deg, rgba(0, 224, 255, 0.22) 0%, rgba(255, 42, 133, 0.22) 50%, rgba(168, 85, 247, 0.24) 100%) !important;
+        background-image: linear-gradient(120deg, rgba(0, 224, 255, 0.24) 0%, rgba(255, 42, 133, 0.24) 50%, rgba(168, 85, 247, 0.26) 100%) !important;
         border-color: rgba(110, 220, 255, 0.48) !important;
         box-shadow:
-          0 6px 26px rgba(0, 0, 0, 0.32),
-          0 0 18px rgba(0, 238, 255, 0.22),
-          inset 0 1px 0 rgba(255, 255, 255, 0.30) !important;
+          0 6px 22px rgba(0, 0, 0, 0.3),
+          0 0 14px rgba(0, 238, 255, 0.2),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] > *,
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover > * {
@@ -1075,35 +1592,26 @@
         background-image: none !important;
       }
 
-      /* User chat message bubbles: dynamic frosted Liquid Glass */
+      /* User chat message bubbles: clean frosted Liquid Glass without nested blur lag */
       html.ag-lbg-enabled [data-ag-lbg-user-bubble="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(125deg, rgba(24, 38, 68, 0.46) 0%, rgba(52, 24, 68, 0.44) 52%, rgba(18, 48, 64, 0.46) 100%) !important;
-        background-size: 240% 240% !important;
-        backdrop-filter: blur(22px) saturate(1.85) !important;
-        -webkit-backdrop-filter: blur(22px) saturate(1.85) !important;
+        background-image: linear-gradient(125deg, rgba(24, 38, 68, 0.58) 0%, rgba(52, 24, 68, 0.56) 52%, rgba(18, 48, 64, 0.58) 100%) !important;
         border: 1px solid rgba(120, 220, 255, 0.28) !important;
         box-shadow:
-          0 8px 28px rgba(0, 0, 0, 0.36),
-          0 0 16px rgba(0, 238, 255, 0.14),
-          inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
-        animation: agLbgCardFlow 10s ease-in-out infinite !important;
+          0 8px 24px rgba(0, 0, 0, 0.34),
+          0 0 14px rgba(0, 238, 255, 0.12),
+          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
       }
 
-      /* Chat code blocks: Frosted Liquid Glass cards with living sheen */
+      /* Chat code blocks: crisp translucent dark glass without nested blur lag */
       html.ag-lbg-enabled [data-ag-lbg-code="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(135deg, rgba(12, 18, 34, 0.68) 0%, rgba(24, 14, 40, 0.70) 50%, rgba(10, 24, 38, 0.68) 100%) !important;
-        background-size: 240% 240% !important;
-        backdrop-filter: blur(22px) saturate(1.8) !important;
-        -webkit-backdrop-filter: blur(22px) saturate(1.8) !important;
-        border: 1px solid rgba(110, 210, 255, 0.26) !important;
+        background-image: linear-gradient(135deg, rgba(12, 18, 34, 0.76) 0%, rgba(24, 14, 40, 0.78) 50%, rgba(10, 24, 38, 0.76) 100%) !important;
+        border: 1px solid rgba(110, 210, 255, 0.24) !important;
         border-radius: 14px !important;
         box-shadow:
-          0 12px 34px rgba(0, 0, 0, 0.48),
-          0 0 20px rgba(0, 238, 255, 0.10),
-          inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
-        animation: agLbgCardFlow 14s ease-in-out infinite !important;
+          0 10px 28px rgba(0, 0, 0, 0.44),
+          inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-code="1"] code {
         font-size: calc(var(--lbg-chat-font) * 0.86) !important;
@@ -1131,17 +1639,9 @@
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] {
         color: #f8fbff !important;
         text-shadow:
-          -0.8px -0.5px 0 rgba(0, 245, 255, 0.34),
-          1px 1px 0 rgba(255, 42, 133, 0.42),
-          2px 2px 0 rgba(98, 24, 148, 0.45),
+          -0.6px 0 0 rgba(0, 245, 255, 0.28),
+          0.9px 0.9px 0 rgba(255, 42, 133, 0.34),
           0 2px 8px rgba(0, 0, 0, 0.90);
-      }
-
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:not([data-ag-lbg-heading]) {
-        animation: agLbgHm2BodyDepth3D 4.6s ease-in-out infinite;
-      }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:nth-of-type(even):not([data-ag-lbg-heading]) {
-        animation-delay: -1.8s;
       }
 
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
@@ -1192,7 +1692,6 @@
           4px 4px 0 #240c45,
           0 0 14px rgba(255, 42, 133, 0.58),
           0 0 22px rgba(0, 245, 255, 0.34);
-        animation: agLbgHotlineUnderline 3s linear infinite;
       }
 
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] a {
@@ -1210,23 +1709,11 @@
         animation: agLbgHotlineUnderline 3.2s linear infinite;
       }
 
-      /* Authentic Hotline Miami 2 3D back-and-forth extrusion swing on headings & bold text */
+      /* Authentic Hotline Miami slow hypnotic sway ONLY on headings (keeps 60fps smooth!) */
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
         animation:
-          agLbgHotlineUnderline 2.8s linear infinite,
-          agLbgHm2Swing3DHeading 3.8s ease-in-out infinite;
-      }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"] strong,
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"] b {
-        animation:
-          agLbgHotlineUnderline 3s linear infinite,
-          agLbgHm2Shadow3DStrong 3.4s ease-in-out infinite;
-      }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:nth-of-type(even) strong {
-        animation-delay: 0s, -1.2s;
-      }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:nth-of-type(3n) strong {
-        animation-delay: 0s, -2.3s;
+          agLbgHotlineUnderline 4.2s linear infinite,
+          agLbgHm2Swing3DHeading 6.4s ease-in-out infinite;
       }
 
       @keyframes agLbgHotlineSlide {
@@ -1240,71 +1727,39 @@
       @keyframes agLbgHm2BodyDepth3D {
         0%, 100% {
           text-shadow:
-            -1px -0.5px 0 rgba(0, 245, 255, 0.36),
-            1.4px 1px 0 rgba(255, 42, 133, 0.44),
-            2.6px 2px 0 rgba(98, 24, 148, 0.46),
+            -0.6px 0 0 rgba(0, 245, 255, 0.24),
+            0.8px 0.8px 0 rgba(255, 42, 133, 0.28),
             0 2px 8px rgba(0, 0, 0, 0.90);
         }
         50% {
           text-shadow:
-            1px -0.5px 0 rgba(255, 42, 133, 0.40),
-            -1.4px 1px 0 rgba(0, 245, 255, 0.42),
-            -2.6px 2px 0 rgba(88, 28, 135, 0.46),
+            -0.8px 0 0 rgba(0, 245, 255, 0.34),
+            1.1px 1px 0 rgba(255, 42, 133, 0.36),
             0 2px 8px rgba(0, 0, 0, 0.90);
         }
       }
       @keyframes agLbgHm2Swing3DHeading {
         0%, 100% {
-          transform: perspective(540px) rotateY(-9deg) rotateX(6deg) rotateZ(-0.7deg) translateY(0px);
+          transform: rotateZ(-0.85deg) translateY(0px);
           text-shadow:
-            -1.5px -1px 0 rgba(0, 245, 255, 0.95),
+            -1.2px -0.6px 0 rgba(0, 245, 255, 0.92),
             1px 1px 0 #ff2a85,
-            2px 2px 0 #e11d74,
-            3px 3px 0 #b81d7a,
-            4px 4px 0 #7e22ce,
-            5px 5px 0 #4c1d95,
-            6px 6px 0 #1e1038,
-            0 0 18px rgba(255, 42, 133, 0.72),
-            0 0 30px rgba(0, 245, 255, 0.42);
-        }
-        25% {
-          transform: perspective(540px) rotateY(0deg) rotateX(-2deg) rotateZ(0deg) translateY(-1.5px);
-          text-shadow:
-            0 -1.2px 0 rgba(255, 230, 0, 0.85),
-            0 1px 0 #ff2a85,
-            0 2px 0 #d946ef,
-            0 3px 0 #9333ea,
-            0 4px 0 #6b21a8,
-            0 5px 0 #3b0764,
-            0 6px 0 #180830,
-            0 0 18px rgba(192, 38, 211, 0.65),
-            0 0 28px rgba(0, 245, 255, 0.45);
+            2px 2px 0 #c026d3,
+            3px 3px 0 #6b21a8,
+            4px 4px 0 #240c45,
+            0 0 16px rgba(255, 42, 133, 0.62),
+            0 0 26px rgba(0, 245, 255, 0.36);
         }
         50% {
-          transform: perspective(540px) rotateY(9deg) rotateX(-5deg) rotateZ(0.7deg) translateY(0.5px);
+          transform: rotateZ(0.85deg) translateY(-1.2px);
           text-shadow:
-            1.5px -1px 0 rgba(255, 42, 133, 0.95),
+            1.2px -0.6px 0 rgba(255, 42, 133, 0.92),
             -1px 1px 0 #00f5ff,
             -2px 2px 0 #38bdf8,
-            -3px 3px 0 #818cf8,
-            -4px 4px 0 #7e22ce,
-            -5px 5px 0 #4c1d95,
-            -6px 6px 0 #1e1038,
-            0 0 18px rgba(0, 245, 255, 0.72),
-            0 0 30px rgba(255, 42, 133, 0.45);
-        }
-        75% {
-          transform: perspective(540px) rotateY(0deg) rotateX(3deg) rotateZ(0deg) translateY(-1px);
-          text-shadow:
-            0 -1.2px 0 rgba(0, 245, 255, 0.88),
-            0 1px 0 #ff2a85,
-            0 2px 0 #d946ef,
-            0 3px 0 #9333ea,
-            0 4px 0 #6b21a8,
-            0 5px 0 #3b0764,
-            0 6px 0 #180830,
-            0 0 18px rgba(255, 42, 133, 0.65),
-            0 0 28px rgba(0, 245, 255, 0.45);
+            -3px 3px 0 #6b21a8,
+            -4px 4px 0 #240c45,
+            0 0 16px rgba(0, 245, 255, 0.62),
+            0 0 26px rgba(255, 42, 133, 0.38);
         }
       }
       @keyframes agLbgHm2Shadow3DStrong {
@@ -1424,22 +1879,22 @@
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card {
         background-image:
           linear-gradient(rgba(14, 17, 26, 0.72), rgba(14, 17, 26, 0.72)),
-          conic-gradient(from var(--lbg-border-angle), #00f5ff, #ff2a85, #a855f7, #ffe600, #00f5ff) !important;
+          conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #a855f7, #ffe600, var(--hm-c2, #00f5ff)) !important;
         animation: agLbgBorderSpin 4.2s linear infinite !important;
         box-shadow:
-          0 0 18px rgba(0, 245, 255, 0.22),
-          0 0 28px rgba(255, 42, 133, 0.18),
+          0 0 18px color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, transparent),
+          0 0 28px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing {
         background-image:
           linear-gradient(rgba(14, 17, 26, 0.76), rgba(14, 17, 26, 0.76)),
-          conic-gradient(from var(--lbg-border-angle), #00f5ff, #ff2a85, #ffe600, #a855f7, #38ef7d, #00f5ff) !important;
-        animation: agLbgBorderSpin 1.7s linear infinite !important;
+          conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #ffe600, #a855f7, #38ef7d, var(--hm-c2, #00f5ff)) !important;
+        animation: agLbgBorderSpin 1.5s linear infinite !important;
         box-shadow:
-          0 0 24px rgba(0, 245, 255, 0.42),
-          0 0 42px rgba(255, 42, 133, 0.34),
+          0 0 26px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent),
+          0 0 46px color-mix(in srgb, var(--hm-c1, #ff2a85) 40%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
       }
 
@@ -1456,14 +1911,19 @@
       html.ag-lbg-enabled [data-radix-popper-content-wrapper] [data-side],
       html.ag-lbg-enabled [data-floating-ui-portal] > div,
       html.ag-lbg-enabled [data-ag-lbg-popover="1"] {
-        background: linear-gradient(135deg, rgba(16, 22, 38, 0.72) 0%, rgba(22, 16, 36, 0.76) 100%) !important;
+        background: linear-gradient(135deg, rgba(16, 22, 38, 0.56) 0%, rgba(28, 16, 44, 0.62) 100%) !important;
         backdrop-filter: blur(calc(var(--lbg-glass-blur) + 6px)) saturate(1.85) !important;
         -webkit-backdrop-filter: blur(calc(var(--lbg-glass-blur) + 6px)) saturate(1.85) !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 30%, rgba(255, 255, 255, 0.18)) !important;
         box-shadow:
-          0 16px 44px rgba(0, 0, 0, 0.56),
-          0 0 22px color-mix(in srgb, var(--lbg-accent) 20%, transparent),
+          0 16px 44px rgba(0, 0, 0, 0.52),
+          0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 18%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-popover="1"] > *,
+      html.ag-lbg-enabled [data-radix-popper-content-wrapper] > * > *,
+      html.ag-lbg-enabled [data-floating-ui-portal] > div > * {
+        background-color: transparent !important;
       }
 
       /* Sidebar Iridescent Sections */
@@ -1489,63 +1949,78 @@
         filter: drop-shadow(0 0 8px rgba(168, 112, 255, 0.35));
       }
 
-      /* Sidebar items: NEVER override position, transform, or overflow (breaks virtualized lists & clicks) */
+      /* Sidebar items: NEVER override position, transform, or overflow; kill ALL opaque dark hover boxes & fade masks inside/adjacent! */
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] {
         border-radius: 10px !important;
-        background-size: 260% 260% !important;
+        background-size: 200% 200% !important;
         box-sizing: border-box !important;
-        transition: box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease !important;
+        transition: box-shadow 0.18s ease, border-color 0.18s ease, filter 0.18s ease !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item][data-ag-lbg-pad="1"] {
         padding-left: 11px !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item]:hover {
         filter: brightness(1.14);
+        animation: agLbgCardFlow 6s ease-in-out infinite !important;
       }
-      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] div,
-      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] span {
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] *,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] *::before,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] *::after,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item]:hover *,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item]:hover *::before,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item]:hover *::after,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-clear-bg="1"],
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-clear-bg="1"] * {
+        background: transparent !important;
         background-color: transparent !important;
         background-image: none !important;
+        box-shadow: none !important;
       }
-      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] button {
-        background-color: transparent !important;
-        background-image: none !important;
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] button,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-clear-bg="1"] button {
         border-radius: 6px !important;
         transition: background-color 0.15s ease !important;
       }
-      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] button:hover {
-        background-color: rgba(255, 255, 255, 0.16) !important;
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] button:hover,
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-clear-bg="1"] button:hover {
+        background-color: rgba(255, 255, 255, 0.18) !important;
       }
 
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="pinned"] {
-        background-image: linear-gradient(115deg, rgba(255, 196, 86, 0.13) 0%, rgba(255, 116, 168, 0.11) 38%, rgba(255, 224, 140, 0.15) 70%, rgba(255, 140, 110, 0.10) 100%) !important;
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(255, 196, 86, 0.14) 0%, rgba(255, 116, 168, 0.11) 45%, rgba(255, 224, 140, 0.15) 100%) !important;
         border: 1px solid rgba(255, 196, 110, 0.22) !important;
         box-shadow: inset 3px 0 0 rgba(255, 196, 110, 0.85);
-        animation: agLbgCardFlow 9s ease-in-out infinite !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="pinned"]:hover {
-        border-color: rgba(255, 210, 128, 0.5) !important;
-        box-shadow: inset 3px 0 0 #ffd86f, 0 0 12px rgba(255, 180, 100, 0.25);
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(255, 204, 102, 0.22) 0%, rgba(255, 116, 168, 0.18) 50%, rgba(255, 224, 140, 0.22) 100%) !important;
+        border-color: rgba(255, 210, 128, 0.55) !important;
+        box-shadow: inset 3px 0 0 #ffd86f, 0 0 14px rgba(255, 180, 100, 0.26);
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="projects"] {
-        background-image: linear-gradient(115deg, rgba(42, 245, 198, 0.13) 0%, rgba(56, 189, 248, 0.14) 42%, rgba(99, 102, 241, 0.12) 76%, rgba(42, 245, 198, 0.13) 100%) !important;
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(42, 245, 198, 0.14) 0%, rgba(56, 189, 248, 0.14) 48%, rgba(99, 102, 241, 0.12) 100%) !important;
         border: 1px solid rgba(72, 232, 218, 0.24) !important;
         box-shadow: inset 3px 0 0 rgba(70, 245, 192, 0.85);
-        animation: agLbgCardFlow 10.5s ease-in-out infinite !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="projects"]:hover {
-        border-color: rgba(72, 232, 218, 0.55) !important;
-        box-shadow: inset 3px 0 0 #46f5c0, 0 0 12px rgba(56, 224, 240, 0.25);
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(42, 245, 198, 0.22) 0%, rgba(56, 189, 248, 0.22) 50%, rgba(99, 102, 241, 0.20) 100%) !important;
+        border-color: rgba(72, 232, 218, 0.58) !important;
+        box-shadow: inset 3px 0 0 #46f5c0, 0 0 14px rgba(56, 224, 240, 0.26);
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="chats"] {
-        background-image: linear-gradient(115deg, rgba(168, 102, 255, 0.11) 0%, rgba(96, 165, 250, 0.11) 45%, rgba(232, 121, 249, 0.11) 78%, rgba(129, 140, 248, 0.11) 100%) !important;
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(168, 102, 255, 0.11) 0%, rgba(96, 165, 250, 0.11) 50%, rgba(232, 121, 249, 0.11) 100%) !important;
         border: 1px solid rgba(168, 130, 255, 0.18) !important;
         box-shadow: inset 3px 0 0 rgba(192, 132, 252, 0.8);
-        animation: agLbgCardFlow 12s ease-in-out infinite !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item="chats"]:hover {
-        border-color: rgba(192, 132, 252, 0.5) !important;
-        box-shadow: inset 3px 0 0 #c084fc, 0 0 12px rgba(168, 118, 255, 0.25);
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(168, 102, 255, 0.20) 0%, rgba(96, 165, 250, 0.20) 50%, rgba(232, 121, 249, 0.20) 100%) !important;
+        border-color: rgba(192, 132, 252, 0.55) !important;
+        box-shadow: inset 3px 0 0 #c084fc, 0 0 14px rgba(168, 118, 255, 0.28);
       }
       @keyframes agLbgCardFlow {
         0% { background-position: 0% 50%; }
@@ -1568,6 +2043,7 @@
 
       #ag-liquid-bg-root {
         position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+        contain: strict;
         opacity: 0; transition: opacity 0.35s ease; background: #0a0c12;
       }
       html.ag-lbg-enabled #ag-liquid-bg-root { opacity: 1; }
@@ -1575,8 +2051,8 @@
       #ag-lbg-media-wrap { position: absolute; inset: 0; overflow: hidden; opacity: var(--lbg-media-opacity); transition: opacity 0.3s ease; }
       #ag-lbg-img, #ag-lbg-video {
         position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;
-        filter: blur(var(--lbg-media-blur)) saturate(var(--lbg-media-sat)) brightness(var(--lbg-media-bright));
-        transform: scale(var(--lbg-media-scale)) translateZ(0);
+        filter: blur(var(--lbg-media-blur)) saturate(calc(var(--lbg-media-sat) + var(--lbg-bpm-boost, 0) * 0.28)) brightness(calc(var(--lbg-media-bright) + var(--lbg-bpm-boost, 0) * 0.06));
+        transform: translate3d(var(--lbg-px, 0px), var(--lbg-py, 0px), 0) scale(var(--lbg-media-scale));
         will-change: transform, filter;
       }
       #ag-lbg-orbs {
@@ -1604,18 +2080,18 @@
       }
       @keyframes agLbgDrift1 {
         0% { transform: translate3d(0%, 0%, 0) scale(1); }
-        50% { transform: translate3d(20%, 14%, 0) scale(1.16); }
-        100% { transform: translate3d(8%, 26%, 0) scale(0.94); }
+        50% { transform: translate3d(8%, 6%, 0) scale(1.06); }
+        100% { transform: translate3d(3%, 10%, 0) scale(0.98); }
       }
       @keyframes agLbgDrift2 {
-        0% { transform: translate3d(0%, 0%, 0) scale(1.06); }
-        50% { transform: translate3d(-18%, -15%, 0) scale(0.92); }
-        100% { transform: translate3d(-26%, 10%, 0) scale(1.14); }
+        0% { transform: translate3d(0%, 0%, 0) scale(1.02); }
+        50% { transform: translate3d(-7%, -6%, 0) scale(0.97); }
+        100% { transform: translate3d(-10%, 4%, 0) scale(1.05); }
       }
       @keyframes agLbgDrift3 {
-        0% { transform: translate3d(-12%, 8%, 0) scale(0.95); }
-        50% { transform: translate3d(16%, -16%, 0) scale(1.18); }
-        100% { transform: translate3d(-8%, -20%, 0) scale(1.02); }
+        0% { transform: translate3d(-5%, 3%, 0) scale(0.98); }
+        50% { transform: translate3d(6%, -6%, 0) scale(1.06); }
+        100% { transform: translate3d(-3%, -8%, 0) scale(1.01); }
       }
       @keyframes agLbgSpin {
         from { transform: rotate(0deg) translateZ(0); }
@@ -1625,12 +2101,11 @@
       /* === HOTLINE MIAMI v5 INTERACTIVE FX === */
       html.ag-lbg-enabled {
         --lbg-bpm-boost: 0;
-        --lbg-shake-px: 3px;
+        --lbg-shake-px: 1.8px;
       }
       html.ag-lbg-enabled #ag-lbg-orbs {
-        transform: scale(calc(1 + var(--lbg-bpm-boost) * 0.08));
-        filter: blur(42px) saturate(calc(1.4 + var(--lbg-bpm-boost) * 0.75)) brightness(calc(1 + var(--lbg-bpm-boost) * 0.22));
-        transition: opacity 0.35s ease, transform 0.14s ease-out;
+        filter: blur(46px) saturate(calc(1.35 + var(--lbg-bpm-boost) * 0.55)) brightness(calc(1 + var(--lbg-bpm-boost) * 0.16));
+        transition: opacity 0.35s ease;
       }
 
       html.ag-lbg-shaking body {
@@ -1643,7 +2118,136 @@
         70% { transform: translate3d(calc(var(--lbg-shake-px) * -0.5), calc(var(--lbg-shake-px) * -0.4), 0); }
       }
 
-      /* Spinning Click Reticle */
+      /* Authentic Pixel-Art Crosshair Reticle from Hotline Miami */
+      .ag-lbg-reticle-sprite {
+        position: fixed;
+        width: 33px;
+        height: 33px;
+        margin-left: -16.5px;
+        margin-top: -16.5px;
+        image-rendering: pixelated;
+        pointer-events: none;
+        filter: drop-shadow(-1.5px 0 0 var(--ret-c2, #00f5ff)) drop-shadow(1.5px 0 0 var(--ret-c1, #ff2a85)) drop-shadow(0 0 8px var(--ret-c1, #ff2a85));
+        animation: agLbgSpriteReticle 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes agLbgSpriteReticle {
+        0% { opacity: 1; transform: scale(1.45) rotate(-18deg); }
+        55% { opacity: 0.95; transform: scale(0.92) rotate(0deg); }
+        100% { opacity: 0; transform: scale(0.55) rotate(16deg); }
+      }
+
+      .ag-lbg-reticle-ring {
+        position: fixed;
+        width: 14px;
+        height: 14px;
+        margin-left: -7px;
+        margin-top: -7px;
+        border-radius: 50%;
+        border: 1.5px solid var(--ret-c1, #ff2a85);
+        box-shadow: 0 0 10px var(--ret-c2, #00f5ff);
+        pointer-events: none;
+        animation: agLbgReticleRing 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes agLbgReticleRing {
+        0% { opacity: 0.85; transform: scale(0.7); }
+        100% { opacity: 0; transform: scale(3.4); }
+      }
+
+      .hm-fab-mask {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+        image-rendering: pixelated;
+        filter: drop-shadow(-1px 0 0 var(--hm-c2, #00f5ff)) drop-shadow(1px 1px 0 var(--hm-c1, #ff2a85)) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
+        animation: agLbgMaskBob 4.0s ease-in-out infinite alternate;
+      }
+      .hm-hud-flex {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+      .hm-hud-mask {
+        width: 58px;
+        height: 58px;
+        object-fit: contain;
+        image-rendering: pixelated;
+        filter: drop-shadow(-2px 0 0 #00f5ff) drop-shadow(2px 2px 0 #ff2a85) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.75));
+        animation: agLbgMaskBob 3.4s ease-in-out infinite alternate;
+      }
+      @keyframes agLbgMaskBob {
+        0% { transform: rotate(-2.2deg) translateY(0px); }
+        100% { transform: rotate(2.2deg) translateY(-2px); }
+      }
+      .hm-vcr-img {
+        height: 24px;
+        width: auto;
+        image-rendering: pixelated;
+        filter: drop-shadow(-2px 0 0 rgba(0, 245, 255, 0.9)) drop-shadow(2px 0 0 rgba(255, 42, 133, 0.9));
+      }
+      .hm-stage-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .hm-go-arrow {
+        height: 36px;
+        width: auto;
+        image-rendering: pixelated;
+        filter: drop-shadow(0 0 12px rgba(255, 42, 133, 0.85));
+        animation: agLbgGoBlink 0.32s steps(2) infinite;
+      }
+      @keyframes agLbgGoBlink {
+        0% { opacity: 1; transform: translateX(0); }
+        50% { opacity: 0.35; transform: translateX(6px); }
+        100% { opacity: 1; transform: translateX(0); }
+      }
+      .lbg-mask-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 5px;
+        margin-bottom: 10px;
+      }
+      .lbg-mask-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 6px 2px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.05);
+        color: #eef2ff;
+        cursor: pointer;
+        transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+      }
+      .lbg-mask-btn:hover {
+        transform: translateY(-2px) scale(1.04);
+        background: rgba(255, 255, 255, 0.12);
+      }
+      .lbg-mask-btn.active {
+        border-color: #ff2a85;
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.28), rgba(0, 224, 255, 0.22));
+        box-shadow: 0 0 14px rgba(255, 42, 133, 0.35);
+      }
+      .lbg-mask-btn img {
+        width: 38px;
+        height: 38px;
+        object-fit: contain;
+        image-rendering: pixelated;
+        filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7));
+      }
+      .lbg-mask-btn span {
+        font-size: 9.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
+      }
+
+      /* Spinning Click Reticle (fallback) */
       .ag-lbg-reticle {
         position: fixed;
         width: 34px;
@@ -1830,11 +2434,11 @@
         box-shadow: 0 4px 18px rgba(255, 42, 133, 0.45);
       }
       @keyframes agLbgStageClear {
-        0% { opacity: 0; transform: translateX(-50%) perspective(500px) rotateX(18deg) rotateZ(-4deg) scale(0.72) translateY(-14px); }
-        14% { opacity: 1; transform: translateX(-50%) perspective(500px) rotateX(4deg) rotateZ(-1.5deg) scale(1.04) translateY(0); }
-        50% { opacity: 1; transform: translateX(-50%) perspective(500px) rotateX(-3deg) rotateZ(1.5deg) scale(1) translateY(-2px); }
-        82% { opacity: 1; transform: translateX(-50%) perspective(500px) rotateX(2deg) rotateZ(-1deg) scale(1) translateY(0); }
-        100% { opacity: 0; transform: translateX(-50%) perspective(500px) rotateX(-8deg) rotateZ(2deg) scale(0.9) translateY(-10px); }
+        0% { opacity: 0; transform: translateX(-50%) rotateZ(-2deg) scale(0.88) translateY(-10px); }
+        16% { opacity: 1; transform: translateX(-50%) rotateZ(-1.1deg) scale(1.02) translateY(0); }
+        52% { opacity: 1; transform: translateX(-50%) rotateZ(1.1deg) scale(1) translateY(-1.5px); }
+        84% { opacity: 1; transform: translateX(-50%) rotateZ(-0.6deg) scale(1) translateY(0); }
+        100% { opacity: 0; transform: translateX(-50%) rotateZ(0.8deg) scale(0.95) translateY(-6px); }
       }
 
       /* Optional Retro CRT Scanlines */
@@ -1859,16 +2463,18 @@
 
       /* Floating Studio Trigger Pill */
       #ag-liquid-bg-fab {
-        position: fixed; left: 112px; bottom: 10px; z-index: 2147482900;
-        width: 30px; height: 30px; border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        background: linear-gradient(135deg, rgba(255, 42, 133, 0.42), rgba(0, 238, 255, 0.42));
-        backdrop-filter: blur(14px) saturate(1.7); -webkit-backdrop-filter: blur(14px) saturate(1.7);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        position: fixed; left: 112px; bottom: 8px; z-index: 2147482900;
+        width: 36px; height: 36px; border-radius: 999px;
+        border: 1.5px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 65%, rgba(255, 255, 255, 0.3));
+        background: linear-gradient(135deg, color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent), color-mix(in srgb, var(--hm-c2, #00f5ff) 36%, transparent));
+        backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8);
+        box-shadow: 0 4px 18px color-mix(in srgb, var(--hm-c1, #ff2a85) 35%, rgba(0, 0, 0, 0.55)), inset 0 1px 0 rgba(255, 255, 255, 0.35);
         cursor: pointer; display: flex; align-items: center; justify-content: center;
-        color: #fff; opacity: 0.88; transition: opacity 0.2s ease, transform 0.2s ease; user-select: none;
+        color: #fff; opacity: 0.94;
+        transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.14));
+        transition: opacity 0.2s ease, box-shadow 0.2s ease; user-select: none;
       }
-      #ag-liquid-bg-fab:hover { opacity: 1; transform: scale(1.1); }
+      #ag-liquid-bg-fab:hover { opacity: 1; transform: scale(1.14); }
 
       /* Floating Studio Drawer v4 */
       #ag-liquid-bg-studio {
@@ -1943,6 +2549,49 @@
         color: #fff; border-radius: 7px; padding: 4px 8px; font-size: 11px; cursor: pointer;
       }
       .lbg-btn-sm:hover { background: rgba(255, 255, 255, 0.18); }
+      .lbg-btn-sm.active-pill { border-color: #46f5c0; background: rgba(70, 245, 192, 0.24); color: #fff; }
+      .lbg-tabs {
+        display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px;
+        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 10px;
+      }
+      .lbg-ost-bar {
+        display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px;
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.16), rgba(0, 224, 255, 0.14));
+        border: 1px solid rgba(255, 255, 255, 0.16); margin-bottom: 8px;
+      }
+      .lbg-ost-title { flex: 1; font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lbg-ost-list {
+        display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; margin-bottom: 8px;
+      }
+      .lbg-ost-row {
+        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+        border: 1px solid transparent; cursor: pointer; font-size: 11px;
+      }
+      .lbg-ost-row:hover { background: rgba(255, 255, 255, 0.1); }
+      .lbg-ost-row.active { border-color: #ff2a85; background: rgba(255, 42, 133, 0.2); color: #fff; }
+      .lbg-slot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+      .lbg-slot-card {
+        display: flex; flex-direction: column; gap: 5px; padding: 8px; border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      .lbg-slot-card.active { border-color: #00f5ff; background: rgba(0, 224, 255, 0.14); }
+      .lbg-slot-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 11px; }
+      .lbg-slot-btns { display: flex; gap: 4px; }
+      .lbg-slot-btns button { flex: 1; }
+      #ag-lbg-toast {
+        position: fixed; bottom: 58px; left: 50%; z-index: 2147483100;
+        transform: translateX(-50%) translateY(10px);
+        padding: 7px 14px; border-radius: 999px;
+        background: rgba(14, 17, 26, 0.88);
+        border: 1px solid rgba(255, 42, 133, 0.55);
+        backdrop-filter: blur(16px); color: #fff;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 12px; font-weight: 600; letter-spacing: 0.02em;
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 245, 255, 0.25);
+        pointer-events: none; opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      #ag-lbg-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     `;
     document.head.appendChild(style);
   }
@@ -2015,7 +2664,7 @@
   }
 
   function clearGlassSurfaces() {
-    document.querySelectorAll('[data-ag-lbg-surface], [data-ag-lbg-winbtn], [data-ag-lbg-actions], [data-ag-lbg-popover], [data-ag-lbg-chat-text], [data-ag-lbg-heading], [data-ag-lbg-code], [data-ag-lbg-chat-bar], [data-ag-lbg-user-bubble], [data-ag-lbg-pad]').forEach((el) => {
+    document.querySelectorAll('[data-ag-lbg-surface], [data-ag-lbg-winbtn], [data-ag-lbg-actions], [data-ag-lbg-popover], [data-ag-lbg-chat-text], [data-ag-lbg-heading], [data-ag-lbg-code], [data-ag-lbg-chat-bar], [data-ag-lbg-user-bubble], [data-ag-lbg-pad], [data-ag-lbg-clear-bg]').forEach((el) => {
       el.removeAttribute('data-ag-lbg-surface');
       el.removeAttribute('data-ag-lbg-winbtn');
       el.removeAttribute('data-ag-lbg-actions');
@@ -2026,6 +2675,7 @@
       el.removeAttribute('data-ag-lbg-chat-bar');
       el.removeAttribute('data-ag-lbg-user-bubble');
       el.removeAttribute('data-ag-lbg-pad');
+      el.removeAttribute('data-ag-lbg-clear-bg');
       el.style.removeProperty('--ag-lbg-rgb');
     });
     document.querySelectorAll('[data-ag-lbg-item], [data-ag-lbg-sec-head]').forEach((el) => {
@@ -2033,6 +2683,8 @@
       el.removeAttribute('data-ag-lbg-sec-head');
       el.style.removeProperty('animation-delay');
     });
+    checkedSurfaceNodes = new WeakSet();
+    checkedBubbleNodes = new WeakSet();
   }
 
   function scanChatTypography() {
@@ -2071,17 +2723,29 @@
 
     // Style wide collapsible/thinking/status bars in chat (e.g., "Worked for 10m >", "1 file changed")
     const chatBars = document.querySelectorAll('button, [role="button"], summary, div');
+    const workedBarsFound = new Set();
+    let latestWorkedText = '';
     for (const el of chatBars) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.hasAttribute('data-ag-lbg-chat-bar')) continue;
       if (el.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) continue;
       if (el.children.length > 6) continue;
       const rect = el.getBoundingClientRect();
-      if (rect.left < 200 || rect.width < 180 || rect.height < 20 || rect.height > 58) continue;
+      if (rect.left < 200 || rect.width < 140 || rect.height < 18 || rect.height > 58) continue;
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 90) continue;
-      if (/^(worked for|thought for|thinking|running|ran |\d+\s+file)/i.test(txt)) {
-        // Promote to immediate hoverable bar wrapper if same height and wider
+      if (/^worked for\s+\d+/i.test(txt)) {
+        let bar = el;
+        const p = el.parentElement;
+        if (p instanceof HTMLElement && !p.closest('#ag-liquid-bg-studio, pre, .ag-lbg-composer-card')) {
+          const pr = p.getBoundingClientRect();
+          if (pr.height >= 18 && pr.height <= 58 && pr.width >= rect.width && pr.left >= 200 && p.children.length <= 4) {
+            bar = p;
+          }
+        }
+        workedBarsFound.add(bar);
+        latestWorkedText = txt.split('\n')[0].slice(0, 32);
+        if (!bar.hasAttribute('data-ag-lbg-chat-bar')) bar.setAttribute('data-ag-lbg-chat-bar', '1');
+      } else if (!el.hasAttribute('data-ag-lbg-chat-bar') && /^(thought for|thinking|running|ran |\d+\s+file)/i.test(txt)) {
         let bar = el;
         const p = el.parentElement;
         if (p instanceof HTMLElement && !p.closest('#ag-liquid-bg-studio, pre, .ag-lbg-composer-card')) {
@@ -2094,14 +2758,35 @@
       }
     }
 
-    // Style right-aligned user message bubbles in chat as frosted Liquid Glass
+    // Reliably trigger STAGE CLEAR when a new "Worked for ..." finishes (works even on React in-place text updates!)
+    const curWorkedCount = workedBarsFound.size;
+    const nowTs = Date.now();
+    if (hmKnownWorkedCount < 0 || nowTs - hmBootTs < 3500 || nowTs - hmLastVhsTs < 2500) {
+      hmKnownWorkedCount = curWorkedCount;
+    } else if (curWorkedCount > hmKnownWorkedCount) {
+      hmKnownWorkedCount = curWorkedCount;
+      triggerStageClear(latestWorkedText || 'FLOOR CLEARED');
+    } else if (curWorkedCount < hmKnownWorkedCount) {
+      hmKnownWorkedCount = curWorkedCount;
+    }
+
+    // Style right-aligned user message bubbles in chat as frosted Liquid Glass (cached with WeakSet to prevent lag)
     const vw = window.innerWidth || 1280;
     const bubbleCandidates = document.querySelectorAll('div');
     for (const el of bubbleCandidates) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.hasAttribute('data-ag-lbg-user-bubble') || el.hasAttribute('data-ag-lbg-chat-bar')) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) continue;
+      if (checkedBubbleNodes.has(el)) continue;
+      if (el.hasAttribute('data-ag-lbg-user-bubble') || el.hasAttribute('data-ag-lbg-chat-bar')) {
+        checkedBubbleNodes.add(el);
+        continue;
+      }
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) {
+        checkedBubbleNodes.add(el);
+        continue;
+      }
       const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      checkedBubbleNodes.add(el);
       if (rect.left < vw * 0.32 || rect.right < vw * 0.65) continue;
       if (rect.width < 60 || rect.width > vw * 0.65 || rect.height < 28 || rect.height > 420) continue;
       const cs = window.getComputedStyle(el);
@@ -2135,7 +2820,7 @@
     if (rad < 6) return;
 
     const parsed = parseRgba(cs.backgroundColor);
-    if (!parsed || parsed.a < 0.75) return;
+    if (!parsed || parsed.a < 0.55) return;
     const lum = parsed.r * 0.299 + parsed.g * 0.587 + parsed.b * 0.114;
     if (lum > 110) return;
 
@@ -2154,9 +2839,9 @@
     );
     for (const root of candidates) {
       if (!(root instanceof HTMLElement)) continue;
-      if (root.id && root.id.startsWith('ag-liquid-bg')) continue;
+      if (root.id && (root.id.startsWith('ag-liquid-bg') || root.id.startsWith('ag-lbg-'))) continue;
       tagIfPopover(root, vw, vh);
-      root.querySelectorAll(':scope > div, :scope > div > div').forEach((child) => {
+      root.querySelectorAll(':scope > div, :scope > div > div, :scope > div > div > div').forEach((child) => {
         tagIfPopover(child, vw, vh);
       });
     }
@@ -2180,7 +2865,15 @@
     let chatsY = null;
     const seenHeads = new Set();
 
-    const textEls = document.querySelectorAll('div, span, p, h2, h3, h4, button');
+    // Scope queries to sidebar container when found (cuts ~3500 nodes -> ~120 nodes!)
+    let sidebarScope = document.querySelector('aside, nav');
+    if (sidebarScope) {
+      const sr = sidebarScope.getBoundingClientRect();
+      if (sr.width < 160 || sr.width > 420 || sr.height < vh * 0.5) sidebarScope = null;
+    }
+    const queryRoot = sidebarScope || document;
+
+    const textEls = queryRoot.querySelectorAll('div, span, p, h2, h3, h4, button');
     for (const el of textEls) {
       if (!(el instanceof HTMLElement)) continue;
       if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx')) continue;
@@ -2222,7 +2915,6 @@
       for (const m of markers) {
         if (y > m.y + 8) chosen = m.kind;
       }
-      // If Pinned Conversations header scrolled above viewport, items above Projects/Conversations are still pinned
       if (!chosen && pinnedY === null && markers.length > 0 && y < markers[0].y - 4) {
         chosen = 'pinned';
       }
@@ -2240,7 +2932,7 @@
     };
 
     let idx = 0;
-    const rowCandidates = document.querySelectorAll('button, a, [role="button"], [role="listitem"], [role="treeitem"], div');
+    const rowCandidates = queryRoot.querySelectorAll('button, a, [role="button"], [role="listitem"], [role="treeitem"], div');
     for (const el of rowCandidates) {
       if (!(el instanceof HTMLElement)) continue;
       if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx')) continue;
@@ -2305,11 +2997,21 @@
       const prev = targetEl.getAttribute('data-ag-lbg-item');
       if (prev !== kind) {
         targetEl.setAttribute('data-ag-lbg-item', kind);
-        targetEl.style.animationDelay = `${-((idx * 0.75) % 9).toFixed(2)}s`;
       }
       const tPadLeft = parseFloat(window.getComputedStyle(targetEl).paddingLeft || '0');
       if (tPadLeft < 10) {
         targetEl.setAttribute('data-ag-lbg-pad', '1');
+      }
+      // Clear any sibling hover-action gradient overlay right next to targetEl inside its row wrapper
+      if (targetEl.parentElement) {
+        for (const sib of targetEl.parentElement.children) {
+          if (sib !== targetEl && sib instanceof HTMLElement && !sib.hasAttribute('data-ag-lbg-item')) {
+            const sr = sib.getBoundingClientRect();
+            if (sr.height > 0 && sr.height <= 48 && sr.width > 12 && sr.width <= 140) {
+              sib.setAttribute('data-ag-lbg-clear-bg', '1');
+            }
+          }
+        }
       }
 
       idx++;
@@ -2354,6 +3056,9 @@
     }
   }
 
+  let checkedSurfaceNodes = new WeakSet();
+  let checkedBubbleNodes = new WeakSet();
+
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'LINK', 'META', 'IMG', 'VIDEO', 'AUDIO', 'CANVAS', 'SVG',
     'PATH', 'BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'CODE', 'PRE', 'IFRAME', 'A', 'SPAN',
@@ -2373,16 +3078,19 @@
 
     for (const el of nodes) {
       if (!(el instanceof HTMLElement)) continue;
-      if (SKIP_TAGS.has(el.tagName)) continue;
-      if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-'))) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, pre, code')) continue;
+      if (checkedSurfaceNodes.has(el)) continue;
+      if (SKIP_TAGS.has(el.tagName)) { checkedSurfaceNodes.add(el); continue; }
+      if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-'))) { checkedSurfaceNodes.add(el); continue; }
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, pre, code')) { checkedSurfaceNodes.add(el); continue; }
       if (el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [aria-modal="true"]')) continue;
 
       const role = el.getAttribute('role');
       if (role === 'dialog' || role === 'alertdialog' || role === 'menu' || role === 'menubar' || role === 'listbox' || role === 'tooltip') continue;
-      if (el.hasAttribute('data-ag-lbg-surface')) continue;
+      if (el.hasAttribute('data-ag-lbg-surface')) { checkedSurfaceNodes.add(el); continue; }
 
       const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      checkedSurfaceNodes.add(el);
       if (rect.width < 28 || rect.height < 18) continue;
 
       const cs = window.getComputedStyle(el);
@@ -2444,7 +3152,7 @@
     }
   }
 
-  function scheduleScan(delayMs = 180) {
+  function scheduleScan(delayMs = 480) {
     if (scanTimer || scanRaf) return;
     scanTimer = setTimeout(() => {
       scanTimer = null;
@@ -2455,7 +3163,10 @@
   function applyCssVars(cfg) {
     const docEl = document.documentElement;
     const preset = PRESETS[cfg.preset] || PRESETS['aurora-glass'];
+    const maskDef = HOTLINE_MASKS[cfg.hmMask || 'richard'] || HOTLINE_MASKS.richard;
     docEl.style.setProperty('--lbg-accent', preset.accent || '#68d4ff');
+    docEl.style.setProperty('--hm-c1', maskDef.sparkA || '#ff2a85');
+    docEl.style.setProperty('--hm-c2', maskDef.sparkB || '#00f5ff');
     docEl.style.setProperty('--lbg-media-blur', `${Number(cfg.mediaBlur ?? 14)}px`);
     docEl.style.setProperty('--lbg-media-opacity', String(cfg.mode === 'liquid' ? 0 : Number(cfg.mediaOpacity ?? 0.78)));
     docEl.style.setProperty('--lbg-media-scale', String(Number(cfg.mediaScale ?? 1.06)));
@@ -2564,6 +3275,7 @@
 
     const fab = document.getElementById(FAB_ID);
     if (fab) fab.style.display = cfg.showFab === false ? 'none' : 'flex';
+    updateMaskVisuals();
     if (studioOpen && shouldRerenderStudio && !isDraggingSlider) renderStudio();
   }
 
@@ -2636,7 +3348,7 @@
     const panel = document.getElementById(STUDIO_ID);
     if (!panel || !currentState) return;
     const cfg = currentState.config;
-    const mediaList = currentState.mediaList || [];
+    const mediaList = (currentState.mediaList || []).filter((m) => m.type !== 'audio');
     const soundPack = cfg.soundPack || 'thock';
     const trailMode = cfg.trailMode || 'fluid';
     const textStyle = cfg.textStyle || 'hotline';
@@ -2708,29 +3420,73 @@
       `;
     } else if (activeTab === 'hotline') {
       const curMask = cfg.hmMask || 'richard';
+      const curMaskObj = HOTLINE_MASKS[curMask] || HOTLINE_MASKS.richard;
       bodyHtml = `
-        <div class="lbg-section">Hotline Miami Masks (Preset + Sound + Physics)</div>
-        <div class="lbg-sound-grid">
-          ${Object.entries(HOTLINE_MASKS).map(([k, m]) => `
-            <button class="lbg-sound-card ${curMask === k ? 'active' : ''}" data-mask="${k}">
-              <span class="sn">${m.label}</span>
-              <span class="sd">${m.role}</span>
-            </button>
-          `).join('')}
+        <div class="lbg-section">Original Game Masks &mdash; ${curMaskObj.label} (${curMaskObj.role})</div>
+        <div class="lbg-mask-grid">
+          ${Object.entries(HOTLINE_MASKS).map(([k, m]) => {
+            const spr = getHmSprite(`mask_${k}`);
+            return `
+              <button class="lbg-mask-btn ${curMask === k ? 'active' : ''}" data-mask="${k}" title="${m.label} - ${m.role}">
+                ${spr ? `<img src="${spr}" alt="${m.label}" />` : ''}
+                <span>${m.label}</span>
+              </button>
+            `;
+          }).join('')}
         </div>
-        <div class="lbg-section">Interactive Hotline FX</div>
+        <div class="lbg-section">Original Hotline Miami FX &amp; Audio</div>
         <div class="lbg-toggles">
-          <button class="lbg-chip ${cfg.hmCombo !== false ? 'active' : ''}" id="lbg-hm-combo">Combo &amp; Score HUD</button>
+          <button class="lbg-chip ${cfg.hmCombo !== false ? 'active' : ''}" id="lbg-hm-combo">Combo &amp; Mask HUD</button>
           <button class="lbg-chip ${cfg.hmVhs !== false ? 'active' : ''}" id="lbg-hm-vhs">VHS Tape Switch</button>
-          <button class="lbg-chip ${cfg.hmStageClear !== false ? 'active' : ''}" id="lbg-hm-stage">Stage Clear Banner</button>
+          <button class="lbg-chip ${cfg.hmStageClear !== false ? 'active' : ''}" id="lbg-hm-stage">Stage Clear + GO!</button>
           <button class="lbg-chip ${cfg.hmBpmPulse !== false ? 'active' : ''}" id="lbg-hm-bpm">Typing BPM Pulse</button>
-          <button class="lbg-chip ${cfg.hmReticle !== false ? 'active' : ''}" id="lbg-hm-reticle">Click Reticle</button>
-          <button class="lbg-chip ${cfg.hmShake !== false ? 'active' : ''}" id="lbg-hm-shake">Enter Screen Shake</button>
+          <button class="lbg-chip ${cfg.hmReticle !== false ? 'active' : ''}" id="lbg-hm-reticle">Pixel Crosshair</button>
+          <button class="lbg-chip ${cfg.hmShake !== false ? 'active' : ''}" id="lbg-hm-shake">Enter Shake</button>
           <button class="lbg-chip ${cfg.hmScanlines ? 'active' : ''}" id="lbg-hm-scan">CRT Scanlines</button>
         </div>
         <div class="lbg-toggles">
-          <button class="lbg-btn-sm" id="lbg-hm-test-stage">Test Stage Clear</button>
-          <button class="lbg-btn-sm" id="lbg-hm-test-vhs">Test VHS</button>
+          <button class="lbg-btn-sm" id="lbg-hm-test-stage">Stage Clear SFX</button>
+          <button class="lbg-btn-sm" id="lbg-hm-test-vhs">VHS SFX</button>
+          <button class="lbg-btn-sm" id="lbg-hm-test-phone">50 Blessings Call</button>
+        </div>
+      `;
+    } else if (activeTab === 'ost') {
+      const tracks = getOstTracks();
+      const curTrack = tracks[ostTrackIdx] || null;
+      const ostVol = Number(cfg.ostVolume ?? 0.25);
+      bodyHtml = `
+        <div class="lbg-section">Hotline Miami Radio (Local OST Streaming)</div>
+        <div class="lbg-ost-bar">
+          <button class="lbg-btn-sm" id="lbg-ost-prev">&laquo;</button>
+          <button class="lbg-btn-sm ${ostPlaying ? 'active-pill' : ''}" id="lbg-ost-play">${ostPlaying ? 'Pause' : 'Play'}</button>
+          <button class="lbg-btn-sm" id="lbg-ost-next">&raquo;</button>
+          <span class="lbg-ost-title">${curTrack ? escHtml(curTrack.title) : 'No tracks'}</span>
+          <button class="lbg-btn-sm ${ostMuffled ? 'active-pill' : ''}" id="lbg-ost-muffle" title="Club Low-Pass Filter">Muffle</button>
+        </div>
+        ${sliderHtml('ostVolume', 'Radio Volume', 0, 1.0, 0.02, ostVol)}
+        <div class="lbg-ost-list">
+          ${tracks.map((t, i) => `
+            <div class="lbg-ost-row ${i === ostTrackIdx && ostPlaying ? 'active' : ''}" data-ost-idx="${i}">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${escHtml(t.title)}</span>
+              <span style="opacity:0.55;font-size:10px;">${escHtml(t.game)}</span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="lbg-section">Saved Profile Slots (1-Click Switch)</div>
+        <div class="lbg-slot-grid">
+          ${[1, 2, 3, 4].map((num) => {
+            const p = (cfg.profiles && cfg.profiles[num]) || DEFAULT_PROFILES[num];
+            const isAct = Number(cfg.activeSlot) === num;
+            return `
+              <div class="lbg-slot-card ${isAct ? 'active' : ''}">
+                <div class="lbg-slot-head"><span>#${num} ${escHtml(p.name)}</span></div>
+                <div class="lbg-slot-btns">
+                  <button class="lbg-btn-sm" data-slot-load="${num}">Load</button>
+                  <button class="lbg-btn-sm" data-slot-save="${num}">Save</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       `;
     } else if (activeTab === 'sound') {
@@ -2772,8 +3528,9 @@
 
     panel.innerHTML = `
       <div class="lbg-head">
-        <span class="lbg-title">Liquid Glass Studio v5</span>
-        <div style="display:flex;gap:5px;align-items:center;">
+        <span class="lbg-title">Liquid Glass Studio v7</span>
+        <div style="display:flex;gap:4px;align-items:center;">
+          <button class="lbg-btn-sm ${cfg.focusMode ? 'active-pill' : ''}" id="lbg-focus" title="Focus / Work Mode (Ctrl+Shift+H)">Focus</button>
           <button class="lbg-btn-sm" id="lbg-reload" title="Reload UI">Reload</button>
           <button class="lbg-btn-sm" id="lbg-toggle-en">${cfg.enabled ? 'ON' : 'OFF'}</button>
           <button class="lbg-btn-sm" id="lbg-close">X</button>
@@ -2783,8 +3540,9 @@
       <div class="lbg-tabs">
         <button data-tab="backdrop" class="${activeTab === 'backdrop' ? 'active' : ''}">BG</button>
         <button data-tab="fx" class="${activeTab === 'fx' ? 'active' : ''}">FX</button>
-        <button data-tab="hotline" class="${activeTab === 'hotline' ? 'active' : ''}">Hotline</button>
-        <button data-tab="sound" class="${activeTab === 'sound' ? 'active' : ''}">Sound</button>
+        <button data-tab="hotline" class="${activeTab === 'hotline' ? 'active' : ''}">Mask</button>
+        <button data-tab="ost" class="${activeTab === 'ost' ? 'active' : ''}">OST</button>
+        <button data-tab="sound" class="${activeTab === 'sound' ? 'active' : ''}">SFX</button>
         <button data-tab="ui" class="${activeTab === 'ui' ? 'active' : ''}">Text</button>
       </div>
 
@@ -2799,7 +3557,21 @@
       });
     });
 
+    panel.querySelector('#lbg-focus')?.addEventListener('click', () => toggleFocusMode());
     panel.querySelector('#lbg-reload')?.addEventListener('click', () => window.location.reload());
+    panel.querySelector('#lbg-ost-play')?.addEventListener('click', () => ostTogglePlay());
+    panel.querySelector('#lbg-ost-prev')?.addEventListener('click', () => ostPlayIndex(ostTrackIdx - 1, true));
+    panel.querySelector('#lbg-ost-next')?.addEventListener('click', () => ostPlayIndex(ostTrackIdx + 1, true));
+    panel.querySelector('#lbg-ost-muffle')?.addEventListener('click', () => ostToggleMuffle());
+    panel.querySelectorAll('[data-ost-idx]').forEach((row) => {
+      row.addEventListener('click', () => ostPlayIndex(Number(row.getAttribute('data-ost-idx')), true));
+    });
+    panel.querySelectorAll('[data-slot-load]').forEach((btn) => {
+      btn.addEventListener('click', () => loadProfileSlot(Number(btn.getAttribute('data-slot-load'))));
+    });
+    panel.querySelectorAll('[data-slot-save]').forEach((btn) => {
+      btn.addEventListener('click', () => saveProfileSlot(Number(btn.getAttribute('data-slot-save'))));
+    });
     panel.querySelector('#lbg-close')?.addEventListener('click', () => {
       playKeySound('ui');
       studioOpen = false;
@@ -2851,12 +3623,8 @@
           enabled: true,
         }, true).then(() => {
           triggerVhsSwitch(`MASK: ${m.label}`);
-          if (key === 'tony') {
-            playKeySound('tony-punch');
-            triggerScreenShake(1.0);
-          } else {
-            playKeySound('send');
-          }
+          if (m.selectSfx) playGameSfx(m.selectSfx, 0.78, 1.0, 0);
+          if (m.shake >= 0.7) triggerScreenShake(m.shake);
         });
       });
     });
@@ -2867,8 +3635,9 @@
     panel.querySelector('#lbg-hm-reticle')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmReticle: cfg.hmReticle === false }, true); });
     panel.querySelector('#lbg-hm-shake')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmShake: cfg.hmShake === false }, true); });
     panel.querySelector('#lbg-hm-scan')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmScanlines: !cfg.hmScanlines }, true); });
-    panel.querySelector('#lbg-hm-test-stage')?.addEventListener('click', () => { hmLastStageTs = 0; triggerStageClear('TEST RUN'); });
+    panel.querySelector('#lbg-hm-test-stage')?.addEventListener('click', () => { hmLastStageTs = 0; triggerStageClear('FLOOR CLEARED'); });
     panel.querySelector('#lbg-hm-test-vhs')?.addEventListener('click', () => { triggerVhsSwitch('TAPE REWIND'); });
+    panel.querySelector('#lbg-hm-test-phone')?.addEventListener('click', () => { playGameSfx('phone', 0.72, 1.0, 0); });
 
     panel.querySelectorAll('[data-textstyle]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2956,6 +3725,10 @@
         const val = Number(inp.value);
         const valEl = panel.querySelector(`[data-val="${key}"]`);
         if (valEl) valEl.textContent = `${val}${suf}`;
+        if (key === 'ostVolume') {
+          if (currentState && currentState.config) currentState.config.ostVolume = val;
+          applyOstAudioParams();
+        }
         void savePatch({ [key]: val }, false);
       });
     });
@@ -2989,6 +3762,12 @@
       studioOpen = false;
       const st = document.getElementById(STUDIO_ID);
       if (st) st.classList.remove('open');
+      return;
+    }
+
+    if (e.ctrlKey && e.shiftKey && (e.code === 'KeyH' || e.key.toLowerCase() === 'h' || e.key.toLowerCase() === 'р')) {
+      e.preventDefault();
+      toggleFocusMode();
       return;
     }
 
@@ -3035,8 +3814,26 @@
     }
   }, true);
 
-  // --- Mouse Fluid Swirl Trail ---
+  // --- Mouse Fluid Swirl Trail + Whisper-Smooth Miami Parallax ---
+  function stepParallax() {
+    parallaxX += (targetParallaxX - parallaxX) * 0.03;
+    parallaxY += (targetParallaxY - parallaxY) * 0.03;
+    document.documentElement.style.setProperty('--lbg-px', `${parallaxX.toFixed(2)}px`);
+    document.documentElement.style.setProperty('--lbg-py', `${parallaxY.toFixed(2)}px`);
+    if (Math.abs(targetParallaxX - parallaxX) > 0.04 || Math.abs(targetParallaxY - parallaxY) > 0.04) {
+      parallaxRaf = requestAnimationFrame(stepParallax);
+    } else {
+      parallaxRaf = 0;
+    }
+  }
+
   window.addEventListener('mousemove', (e) => {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    targetParallaxX = ((e.clientX / vw) - 0.5) * -6;
+    targetParallaxY = ((e.clientY / vh) - 0.5) * -5;
+    if (!parallaxRaf) parallaxRaf = requestAnimationFrame(stepParallax);
+
     if (prevMouse.x < 0) {
       prevMouse = { x: e.clientX, y: e.clientY };
       return;
@@ -3103,12 +3900,6 @@
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
         if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines')) continue;
-        if (Date.now() - hmBootTs > 4500 && !node.closest('aside, nav, header')) {
-          const nt = (node.textContent || '').trim();
-          if (nt.length >= 8 && nt.length <= 48 && /^worked for\s+\d+/i.test(nt)) {
-            triggerStageClear(nt);
-          }
-        }
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -3140,7 +3931,7 @@
       }
     }
     if (addedFloating) schedulePopovers();
-    if (relevant) scheduleScan(180);
+    if (relevant) scheduleScan(480);
   });
 
   async function boot() {
@@ -3148,6 +3939,7 @@
     ensureBackdropRoot();
     ensureStudioUi();
     ensureHotlineOverlays();
+    preloadGameSfx();
     const state = await api.getState();
     applyState(state, true);
     api.onStateChanged((next) => applyState(next, !isDraggingSlider));
