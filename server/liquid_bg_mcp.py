@@ -65,8 +65,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "trailIntensity": 0.52,
     "trailSize": 95,
     "trailDecay": 0.048,
-    "soundPack": "hm1",
-    "soundVolume": 0.22,
+    "soundPack": "velvet",
+    "soundVolume": 0.24,
     "dynamicAudio": True,
     "uiSounds": True,
     "hmMask": "richard",
@@ -74,7 +74,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hmVhs": True,
     "hmStageClear": True,
     "hmBpmPulse": True,
-    "hmReticle": True,
+    "hmReticle": False,
     "hmShake": True,
     "hmScanlines": False,
     "ostVolume": 0.25,
@@ -85,6 +85,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "usageWeeklyTokenBudget": 150000000,
     "usageWeeklyCostBudget": 100,
     "autoCheckUpdates": True,
+    "aiFeedEnabled": True,
+    "miniPlayerEnabled": True,
+    "audioReactive": True,
+    "chaosMode": True,
+    "mascotWhispers": True,
+    "showAccountName": True,
+    "autoProjectProfile": False,
     "updatedAt": 0,
 }
 
@@ -169,8 +176,8 @@ PANE_META = {
     "ui": {"resourceUri": APP_URI},
     "com.google.antigravity/ui": {
         "entrypoints": [
-            {"type": "aux_pane", "title": "Liquid Glass BG"},
-            {"type": "global", "title": "Liquid Glass BG"},
+            {"type": "aux_pane", "title": "Liquid Glass Miami"},
+            {"type": "global", "title": "Liquid Glass Miami"},
         ]
     },
 }
@@ -190,8 +197,8 @@ def panel_html() -> str:
 
 @mcp.tool(
     name="open_studio",
-    title="Liquid Glass BG",
-    description="Open the Liquid Glass BG control panel to customize Antigravity's dynamic liquid-glass blur, photo, GIF, or video background.",
+    title="Liquid Glass Miami",
+    description="Open Liquid Glass Miami studio to customize Antigravity's dynamic liquid-glass blur, wallpapers, audio-reactive Hotline Miami FX, OST player, and Usage HUD.",
     meta=PANE_META,
     structured_output=True,
 )

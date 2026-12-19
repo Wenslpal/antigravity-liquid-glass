@@ -75,8 +75,8 @@
       trailIntensity: 0.52,
       trailSize: 95,
       trailDecay: 0.048,
-      soundPack: 'hm1',
-      soundVolume: 0.22,
+      soundPack: 'velvet',
+      soundVolume: 0.24,
       dynamicAudio: true,
       uiSounds: true,
       hmMask: 'richard',
@@ -84,7 +84,7 @@
       hmVhs: true,
       hmStageClear: true,
       hmBpmPulse: true,
-      hmReticle: true,
+      hmReticle: false,
       hmShake: true,
       hmScanlines: false,
       ostVolume: 0.25,
@@ -95,6 +95,22 @@
       usageWeeklyTokenBudget: 150000000,
       usageWeeklyCostBudget: 100,
       autoCheckUpdates: true,
+      aiFeedEnabled: true,
+      miniPlayerEnabled: true,
+      audioReactive: true,
+      chaosMode: true,
+      mascotWhispers: true,
+      showAccountName: true,
+      autoProjectProfile: false,
+      projectRules: {
+        1: 'hotline,liquid,miami,game',
+        2: 'work,prod,review,audit,ida,reverse',
+        3: 'cyber,biker,net,bot',
+        4: 'noir,vhs,night',
+      },
+      fabPos: null,
+      playerPos: null,
+      aiFeedPos: null,
       updatedAt: 0,
     };
 
@@ -327,17 +343,43 @@
       const ctx = (ac && ac.context) || null;
       const account = (rawTel && rawTel.account) || null;
       const consumption = (rawTel && rawTel.consumption) || null;
+      const la = (ac && ac.liveActivity) || null;
+      const taskSteps = (la && la.taskSteps && Array.isArray(la.taskSteps.items))
+        ? {
+            total: Number(la.taskSteps.total || la.taskSteps.items.length),
+            done: Number(la.taskSteps.done || 0),
+            inProgress: Number(la.taskSteps.inProgress || 0),
+            currentTitle: String(la.taskSteps.currentTitle || ''),
+            items: la.taskSteps.items.slice(0, 8).map((it) => ({
+              title: String((it && it.title) || '').slice(0, 80),
+              status: String((it && it.status) || 'pending'),
+            })),
+          }
+        : null;
 
       return {
         ok: true,
         source: rawTel ? 'sidecar' : (snap ? 'snapshot' : 'offline'),
         ts: Date.now(),
+        isRunning: Boolean((ac && ac.isRunning) || activeCount > 0),
         activeCount,
         subCount,
         hasWaiting,
         activeTitle: (ac && ac.title) || '',
         activeModel: (ac && (ac.activeModelLabel || ac.activeModelShort)) || '',
-        livePhase: (ac && ac.liveActivity && ac.liveActivity.phase) || '',
+        livePhase: (la && la.phase) || '',
+        liveActivity: la ? {
+          phase: String(la.phase || ''),
+          toolName: String(la.toolName || ''),
+          actionKey: String(la.actionKey || ''),
+          waitingApproval: Boolean(la.waitingApproval),
+          detail: String(la.detail || '').slice(0, 140),
+          stepProgress: String(la.stepProgress || ''),
+          startedAtMs: Number(la.startedAtMs || 0),
+          taskSteps,
+        } : null,
+        latestThinkingTokens: ac && ac.latestThinkingTokens != null ? Number(ac.latestThinkingTokens) : null,
+        latestOutputTokens: ac && ac.latestOutputTokens != null ? Number(ac.latestOutputTokens) : null,
         tps: tps != null ? Number(tps) : null,
         avgTps: avgTps != null ? Number(avgTps) : null,
         ttft: ttft != null ? Number(ttft) : null,
@@ -378,10 +420,12 @@
           localWeeklyTokenPct,
           localWeeklyCostPct,
           note: (!hasOfficial5h && !hasOfficialWeekly)
-            ? 'Google Teams Premium hides official 5h/Wk % — showing local tracked budget'
+            ? 'Google Teams Premium скрывает официальные % G5h/Gw — идёт локальный учёт бюджета'
             : '',
         },
         account: account ? {
+          name: account.name || '',
+          email: account.email || '',
           tierName: account.tierName || '',
           planName: account.planName || '',
           totalConversations: Number(account.totalConversations || 0),

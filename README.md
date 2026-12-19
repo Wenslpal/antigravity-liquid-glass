@@ -1,35 +1,44 @@
-# Antigravity Liquid Glass BG (Hotline Miami Edition v8)
+<p align="center">
+  <img src="./assets/banner.svg" alt="Liquid Glass Miami" width="920" />
+</p>
 
-Dynamic Liquid Glass backdrop, custom photo / GIF / looping video wallpaper engine, integrated **Liquid Glass Usage Monitor HUD**, **1-click GitHub auto-updater**, local OST radio player with low-pass club muffle, 4 profile slots, Focus mode, adaptive stereo Web Audio typing synthesizer, and **Hotline Miami 1 & 2** interactive FX studio for **Google Antigravity**.
+<p align="center">
+  <img src="https://img.shields.io/badge/Antigravity-Plugin-00f5ff?style=for-the-badge&labelColor=0b0e18" alt="Antigravity Plugin" />
+  <img src="https://img.shields.io/badge/Windows-PowerShell-ff2a85?style=for-the-badge&labelColor=0b0e18" alt="Windows" />
+  <img src="https://img.shields.io/badge/Auto--Updater-1--Click-ffe600?style=for-the-badge&labelColor=0b0e18" alt="Auto-Updater" />
+  <img src="https://img.shields.io/badge/License-MIT-a855f7?style=for-the-badge&labelColor=0b0e18" alt="MIT License" />
+</p>
 
-## Features
+<p align="center">
+  <b>Liquid Glass Miami</b> turns Google Antigravity into a living frosted-glass workspace with Hotline Miami energy.<br/>
+  Zero bloat. Instant scroll. Real audio reactivity. Toggle every effect in one click.
+</p>
 
-- **Integrated Usage Monitor HUD (`HUD` tab & Topbar Capsule)**:
-  - Sleek Liquid Glass topbar pill mirroring `active`, `t/s`, `TTFT`, `context %`, `5h`, and `Weekly` metrics with a frosted glass hover breakdown (`Speed`, `TTFT`, `Avg t/s`, `Step Cost`, Context tokens/cache hit, and budget progress bars).
-  - Automatically tracks real local 5h & weekly token/cost budgets when Google Teams Premium hides official `G5h/Gw` percentages (never shows useless `--%`).
-  - Optional 1-click toggle to hide the duplicate standalone `usage-monitor` bar while keeping its live sidecar telemetry flowing.
-- **1-Click GitHub Auto-Updater**:
-  - Checks `Wenslpal/antigravity-liquid-glass` automatically on startup (and on demand via `Upd` / `Check Updates`).
-  - Downloads updates atomically while preserving your `data/` media, config, profiles, and optional local HM asset pack — hot-reloads UI instantly for renderer updates, or runs a detached patch & relaunch automatically when `app.asar` hooks change.
-- **Liquid Glass & Media Engine**:
-  - 3 backdrop modes: **Liquid** (6 animated iridescent presets), **Hybrid** (photo/GIF/MP4/WebM + live liquid aurora), and **Media**.
-  - Local `127.0.0.1` HTTP server with `Range` byte streaming for smooth looping MP4/WebM videos and local MP3/OGG/WAV audio.
-  - Non-destructive frosted glass surfaces (`backdrop-filter`) for sidebar, chat bars, user bubbles, tooltips, popovers, code blocks, and a hollow masked rotating neon composer rim (zero interior color bleed).
-  - Distinct iridescent prism cards for **Pinned**, **Projects**, and **Conversations** sidebar sections.
-- **Fluid Liquid Backdrop Trails & Parallax**:
-  - Lightweight 0.33x GPU-blurred `<canvas>` with **Liquid Ink**, **Water Ripples**, and **Prism Mist** trails (auto-sleeps when idle) + whisper-smooth mouse parallax.
-- **Hotline Miami Interactive Studio (`Mask` & `OST` tabs)**:
-  - **10 Masks** (`Richard`, `Tony`, `Biker`, `Rasmus`, `Richter`, `Mark`, `Corey`, `Alex & Ash`, `Dennis`, `Aubrey`) syncing input glow, sparks, sound profile, and shake physics.
-  - **Local OST Radio Player (`OST` tab)**: drop any `.mp3`/`.ogg`/`.wav` into `data/media/` to stream right inside Antigravity with Play/Pause/Prev/Next, volume control, and **Club Muffle** (real-time Web Audio low-pass filter).
-  - **4 One-Click Profile Slots**: save and recall full theme setups (`Hotline Drive`, `Night Focus`, `Biker Cyber`, `VHS Noir`).
-  - **Focus / Work Mode (`Ctrl+Shift+H` or `Focus` button)**: instantly silences FX & sounds to clean glass (and muffles radio) for calls or deep work; press again to restore.
-  - **Combo & Score HUD** (triggers cleanly on fast streaks >= 10 keys), **VHS Tape Switch**, **`STAGE CLEAR` Banner**, **Typing BPM Pulse**, **Click Reticle**, and **Hotline Miami Neon Text**.
-- **Adaptive Stereo Sound Engine (Web Audio API)**:
-  - `Thock Pro`, `Liquid Harp`, `Neon Synth`, `Wood & Rain`, `Model M`, and `Muted` (plus optional local game WAV pack support if you extract assets from your own copy of Hotline Miami).
-- **MCP App + Built-in Floating Studio**:
-  - Open anytime with **`Ctrl+Shift+B`** (EN/RU layouts) or via the button next to `Settings`, or from Antigravity's Plugins sidebar (**Liquid Glass BG**).
+---
 
-## Quick Install (Windows)
+### What's Inside
+
+| Module | What it does |
+| :--- | :--- |
+| **Liquid Glass & Media** | Frosted glass surfaces, 6 animated aurora presets, photo / GIF / looping MP4 & WebM wallpapers streamed locally over `127.0.0.1` (`Range` bytes), fluid ink & water-ripple trails. |
+| **Spotify-Style Floating OST Player** | Draggable auto-compact glass pill that expands on hover with a live 12-bar Web Audio spectrum, clickable scrub bar, Shuffle, and **Club Muffle** low-pass filter. |
+| **Audio-Reactive Visuals** | Real-time `AnalyserNode` FFT makes background orbs, glass composer rim, fluid splashes, and the mascot bubble pulse with the bassline. |
+| **50 Blessings AI Mission Feed** | Auto-opening draggable live panel showing what the AI is thinking and doing right now (steps, speed, timer, clean action log) — auto-hides when done, or pin/hide anytime. |
+| **Miami Velvet Stereo Audio** | Studio-filtered warm typing engine with stereo key imaging, descending tape-rewind Backspace sweep, smooth combo blooms, and 8 switchable packs. |
+| **Draggable Mascot & Chaos Engine** | Animated Hotline mask bubble with your account badge — drag anywhere (position saved), double-click for a surprise, or let the toggleable **Chaos Engine** drop subtle random mood shifts and whispers. |
+| **Usage Monitor HUD & Auto-Updater** | Unified glass topbar telemetry (`active`, `t/s`, `TTFT`, `ctx%`, `5h`, `Weekly` + Teams local budget fallback) and **1-click GitHub auto-update** that preserves your media, config, and local packs. |
+
+---
+
+### Shortcuts
+
+- **`Ctrl + Shift + B`** — Open / close **Liquid Glass Miami** studio (EN & RU layouts)
+- **`Ctrl + Shift + H`** — **Focus Mode** (instant clean glass, mutes FX, muffles OST)
+- **`Ctrl + Alt + 1..4`** — Switch saved profile slots (`Hotline Drive`, `Night Focus`, `Biker Cyber`, `VHS Noir`)
+
+---
+
+### Install (Windows)
 
 ```powershell
 git clone https://github.com/Wenslpal/antigravity-liquid-glass.git
@@ -37,23 +46,24 @@ cd antigravity-liquid-glass
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-`install.ps1` installs the plugin to `%USERPROFILE%\.gemini\config\plugins\liquid-bg`, creates a clean backup of `app.asar` (`app.asar.liquid-bg-bak`), surgically injects the loader hook (preserving any other existing patches), and relaunches Antigravity.
+Backs up `app.asar` cleanly (`app.asar.liquid-bg-bak`), injects hooks surgically without disturbing other patches, and relaunches Antigravity.
 
-## Updating
+---
 
-- **Inside Antigravity (Recommended)**: click **`Upd`** in Liquid Glass Studio (or the glowing **`⬆ vX.Y.Z`** pill in the topbar HUD) to download and apply updates automatically.
-- **After Antigravity App Updates**:
+### Update & Rollback
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\liquid-bg\scripts\reapply.ps1"
-```
+- **Inside Antigravity:** click **`Upd`** in Studio (or the glowing **`⬆`** badge in the topbar HUD).
+- **After Antigravity updates:**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\liquid-bg\scripts\reapply.ps1"
+  ```
+- **Clean uninstall:**
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\liquid-bg\scripts\rollback.ps1"
+  ```
 
-## Full Rollback / Uninstall
+---
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\.gemini\config\plugins\liquid-bg\scripts\rollback.ps1"
-```
-
-## License
-
-MIT License — Copyright (c) 2026 [Wenslpal](https://github.com/Wenslpal)
+<p align="center">
+  Built by <a href="https://github.com/Wenslpal"><b>Wenslpal</b></a> &bull; MIT License
+</p>

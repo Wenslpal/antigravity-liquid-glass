@@ -75,14 +75,15 @@
   };
 
   const SOUND_PACKS = {
-    hm1: { label: 'HM1 Arcade', desc: 'Original HM1 letter, menu & confirm WAVs' },
-    hm2: { label: 'HM2 Combat', desc: 'Original HM2 lock, punch, hit & shotgun' },
-    thock: { label: 'Thock Pro', desc: 'Deep creamy mech + combo resonance' },
-    glass: { label: 'Liquid Harp', desc: 'Harmonic glass drops climbing scale' },
-    synth: { label: 'Neon Synth', desc: 'Velocity-sensitive analog pluck' },
+    velvet: { label: 'Miami Velvet', desc: 'Warm creamy thock + soft synth harmonics' },
+    thock: { label: 'Thock Pro', desc: 'Deep lubed mech + gentle combo resonance' },
+    glass: { label: 'Liquid Harp', desc: 'Silky glass drops climbing minor scale' },
+    synth: { label: 'Neon Synth', desc: 'Warm analog pluck with lowpass sweep' },
     marimba: { label: 'Wood & Rain', desc: 'Organic kalimba + mist shimmer' },
-    retro: { label: 'Model M', desc: 'Crisp buckling-spring + bell' },
-    off: { label: 'Muted', desc: 'Silence' },
+    hm1: { label: 'HM1 Warm', desc: 'Filtered retro HM1 tape & arcade clicks' },
+    hm2: { label: 'HM2 Warm', desc: 'Filtered HM2 muffled hits & lock taps' },
+    retro: { label: 'Model M', desc: 'Tactile vintage spring + soft bell' },
+    off: { label: 'Muted', desc: 'Complete silence' },
   };
 
   const TRAIL_MODES = {
@@ -275,12 +276,17 @@
       try {
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.playbackRate.value = Math.max(0.55, Math.min(1.65, rate));
+        src.playbackRate.value = Math.max(0.62, Math.min(1.48, rate));
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        // Warm studio roll-off so 80s raw WAVs never pierce ears
+        lp.frequency.value = 3200;
+        lp.Q.value = 0.7;
         const gain = ctx.createGain();
-        // Soft, balanced master headroom so game WAVs never blast over music/voice
-        gain.gain.value = Math.min(0.65, vol * volMult * 0.46);
+        gain.gain.value = Math.min(0.45, vol * volMult * 0.34);
         const out = makePanner(ctx, pan);
-        src.connect(gain);
+        src.connect(lp);
+        lp.connect(gain);
         gain.connect(out);
         src.start(0);
       } catch {}
@@ -359,16 +365,41 @@
   const FLUID_CANVAS_ID = 'ag-lbg-fluid-canvas';
   const USAGE_HUD_ID = 'ag-lbg-usage-hud';
   const USAGE_POP_ID = 'ag-lbg-usage-popover';
+  const MINI_PLAYER_ID = 'ag-lbg-mini-player';
+  const AI_FEED_ID = 'ag-lbg-ai-feed';
 
-  // Usage Monitor HUD + GitHub Auto-Updater state (v8)
+  // Usage Monitor HUD + Auto-Updater + Mini-Player + AI Feed + Chaos Engine state
   let usageData = null;
   let usagePollTimer = null;
   let usageHoverOpen = false;
   let usageHoverCloseTimer = null;
   let updateStatus = null;
   let updateBusy = false;
+  let audioMasterNode = null;
+  let eraseStreak = 0;
+  let lastEraseTs = 0;
+  let ostAnalyser = null;
+  let ostFreqData = null;
+  let ostVisRaf = 0;
+  let ostShuffle = false;
+  let lastBeatSplashTs = 0;
+  let miniPlayerPinned = false;
+  let chaosTimer = null;
+  let chaosHueTimer = null;
+  let mascotWhisperTimer = null;
+  let mascotAnimTimer = null;
+  let aiFeedPinned = false;
+  let aiFeedDismissedRun = false;
+  let aiFeedHideTimer = null;
+  let aiFeedWasRunning = false;
+  let aiFeedStartedAt = 0;
+  let aiFeedHistory = [];
+  let aiFeedLastSig = '';
+  let lastAutoProjectTitle = '';
+  let fastScrollRaf = 0;
+  let cachedSidebarRoot = null;
 
-  // --- Adaptive Stereo Web Audio Synthesizer ---
+  // --- Adaptive Stereo Web Audio Synthesizer (Warm Studio Master Bus) ---
   function getAudioCtx() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -380,14 +411,38 @@
     return audioCtx;
   }
 
+  function getAudioMaster(ctx) {
+    if (!audioMasterNode && ctx) {
+      try {
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.attack.value = 0.004;
+        comp.release.value = 0.14;
+        const warmth = ctx.createBiquadFilter();
+        warmth.type = 'lowpass';
+        warmth.frequency.value = 6800;
+        warmth.Q.value = 0.6;
+        comp.connect(warmth);
+        warmth.connect(ctx.destination);
+        audioMasterNode = comp;
+      } catch {
+        audioMasterNode = ctx.destination;
+      }
+    }
+    return audioMasterNode || ctx.destination;
+  }
+
   function makePanner(ctx, pan) {
+    const dest = getAudioMaster(ctx);
     if (typeof ctx.createStereoPanner === 'function') {
       const p = ctx.createStereoPanner();
-      p.pan.value = Math.max(-0.75, Math.min(0.75, pan));
-      p.connect(ctx.destination);
+      p.pan.value = Math.max(-0.68, Math.min(0.68, pan));
+      p.connect(dest);
       return p;
     }
-    return ctx.destination;
+    return dest;
   }
 
   const LEFT_KEYS = new Set(['q','w','e','r','t','a','s','d','f','g','z','x','c','v','b','1','2','3','4','5','й','ц','у','к','е','ф','ы','в','а','п','я','ч','с','м','и']);
@@ -403,44 +458,117 @@
   function playKeySound(kind = 'key', rawKey = '') {
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
-    const pack = cfg.soundPack || 'thock';
+    const pack = cfg.soundPack || 'velvet';
     if (pack === 'off') return;
-    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.22)));
+    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.24)));
     if (vol <= 0.01) return;
 
     const nowMs = performance.now();
-    if (kind === 'key' && nowMs - lastSoundTime < 18) return;
+    if (kind === 'key' && nowMs - lastSoundTime < 22) return;
+    if (kind === 'back' && nowMs - lastSoundTime < 28) return;
     lastSoundTime = nowMs;
 
-    if (nowMs - lastKeyTs < 650) {
-      typingCombo = Math.min(24, typingCombo + 1);
-    } else {
-      typingCombo = 0;
+    if (kind === 'back') {
+      eraseStreak = (nowMs - lastEraseTs < 340) ? Math.min(18, eraseStreak + 1) : 0;
+      lastEraseTs = nowMs;
+      typingCombo = Math.max(0, typingCombo - 1);
+    } else if (kind === 'key' || kind === 'space') {
+      eraseStreak = 0;
+      if (nowMs - lastKeyTs < 680) {
+        typingCombo = Math.min(28, typingCombo + 1);
+      } else {
+        typingCombo = 0;
+      }
+      lastKeyTs = nowMs;
     }
-    lastKeyTs = nowMs;
 
     const dynEnabled = cfg.dynamicAudio !== false;
-    const comboNorm = dynEnabled ? typingCombo / 24 : 0;
-    const pitchLift = 1 + comboNorm * 0.18;
+    const comboNorm = dynEnabled ? typingCombo / 28 : 0;
+    const pitchLift = 1 + comboNorm * 0.14;
 
     const ctx = getAudioCtx();
     if (!ctx) return;
     const t = ctx.currentTime;
     const out = makePanner(ctx, dynEnabled ? keyPan(rawKey) : 0);
-    const jitter = 0.94 + Math.random() * 0.12;
+    const jitter = 0.96 + Math.random() * 0.08;
     const keyHash = rawKey ? (rawKey.charCodeAt(0) % 12) : Math.floor(Math.random() * 12);
+
+    if (kind === 'combo-milestone') {
+      const notes = [293.66, 349.23, 440.0, 523.25];
+      notes.forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const lp = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        const st = t + i * 0.045;
+        osc.frequency.setValueAtTime(f, st);
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1600, st);
+        lp.frequency.exponentialRampToValueAtTime(420, st + 0.36);
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(vol * 0.095, st + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.38);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(getAudioMaster(ctx));
+        osc.start(st);
+        osc.stop(st + 0.4);
+      });
+      return;
+    }
+
+    // Smooth silky dynamic Backspace / Erase across ALL packs (descending reverse-filter brush)
+    if (kind === 'back') {
+      const glide = Math.max(0.58, 1 - eraseStreak * 0.032);
+      const body = ctx.createOscillator();
+      const bodyG = ctx.createGain();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(215 * glide * jitter, t);
+      body.frequency.exponentialRampToValueAtTime(84 * glide, t + 0.055);
+      bodyG.gain.setValueAtTime(0.0001, t);
+      bodyG.gain.linearRampToValueAtTime(vol * 0.24, t + 0.006);
+      bodyG.gain.exponentialRampToValueAtTime(0.0001, t + 0.068);
+      body.connect(bodyG);
+      bodyG.connect(out);
+      body.start(t);
+      body.stop(t + 0.072);
+
+      // Soft tape-rewind air brush
+      const dur = 0.042;
+      const bufSize = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        const env = Math.sin((i / bufSize) * Math.PI);
+        d[i] = (Math.random() * 2 - 1) * env * 0.45;
+      }
+      const n = ctx.createBufferSource();
+      n.buffer = buf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.setValueAtTime(1450 * glide, t);
+      lp.frequency.exponentialRampToValueAtTime(480 * glide, t + dur);
+      lp.Q.value = 1.9;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(vol * 0.14, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      n.connect(lp);
+      lp.connect(ng);
+      ng.connect(out);
+      n.start(t);
+      return;
+    }
 
     if (kind === 'ui') {
       if (cfg.uiSounds === false) return;
-      if (playGameSfx('menuUp', 0.26, 0.96 + Math.random() * 0.1, 0)) return;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(pack === 'thock' ? 240 : 680, t);
-      osc.frequency.exponentialRampToValueAtTime(pack === 'thock' ? 110 : 960, t + 0.032);
+      osc.frequency.setValueAtTime(420 * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(640 * jitter, t + 0.028);
       gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(vol * 0.14, t + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+      gain.gain.linearRampToValueAtTime(vol * 0.11, t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.044);
       osc.connect(gain);
       gain.connect(out);
       osc.start(t);
@@ -549,23 +677,80 @@
       return;
     }
 
+    if (pack === 'velvet') {
+      // Signature Miami Velvet: creamy lubed switch thock + soft minor-9th synth air
+      const bodyFreq = kind === 'space' ? 112 : (152 + (keyHash % 5) * 5) * pitchLift;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(bodyFreq * jitter, t);
+      osc.frequency.exponentialRampToValueAtTime(kind === 'space' ? 46 : 58, t + (kind === 'space' ? 0.072 : 0.052));
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol * (kind === 'space' ? 0.36 : 0.28), t + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + (kind === 'space' ? 0.082 : 0.062));
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.088);
+
+      // Soft warm felt keycap transient
+      const dur = kind === 'space' ? 0.016 : 0.011;
+      const bufSize = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.28));
+      const noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.value = (kind === 'space' ? 860 : 1380 + comboNorm * 420) * jitter;
+      lp.Q.value = 1.4;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(vol * 0.16, t);
+      ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      noise.connect(lp);
+      lp.connect(ng);
+      ng.connect(out);
+      noise.start(t);
+
+      // Lush velocity-sensitive minor-9th synth sparkle when flowing
+      if (dynEnabled && kind === 'key') {
+        const scale = [293.66, 349.23, 440.0, 523.25, 659.25, 783.99, 880.0];
+        const f = scale[(keyHash + typingCombo) % scale.length];
+        const sOsc = ctx.createOscillator();
+        const sLp = ctx.createBiquadFilter();
+        const sG = ctx.createGain();
+        sOsc.type = 'triangle';
+        sOsc.frequency.setValueAtTime(f, t);
+        sLp.type = 'lowpass';
+        sLp.frequency.setValueAtTime(1100 + comboNorm * 1400, t);
+        sLp.frequency.exponentialRampToValueAtTime(380, t + 0.09);
+        const amp = vol * (0.025 + comboNorm * 0.055);
+        sG.gain.setValueAtTime(0.0001, t);
+        sG.gain.linearRampToValueAtTime(amp, t + 0.008);
+        sG.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+        sOsc.connect(sLp);
+        sLp.connect(sG);
+        sG.connect(out);
+        sOsc.start(t);
+        sOsc.stop(t + 0.12);
+      }
+      return;
+    }
+
     if (pack === 'hm1') {
       const pan = dynEnabled ? keyPan(rawKey) : 0;
-      if (kind === 'back') {
-        if (playGameSfx('menuBack', 0.52, 0.96 + Math.random() * 0.1, pan)) return;
-      } else if (kind === 'space') {
-        if (playGameSfx('menuDown', 0.52, 0.92 + Math.random() * 0.12, pan)) return;
+      if (kind === 'space') {
+        if (playGameSfx('menuDown', 0.34, 0.90 + Math.random() * 0.08, pan)) return;
       } else {
-        if (playGameSfx('letter', 0.56, (0.94 + Math.random() * 0.12) * pitchLift, pan)) return;
+        if (playGameSfx('letter', 0.36, (0.90 + Math.random() * 0.10) * pitchLift, pan)) return;
       }
     } else if (pack === 'hm2') {
       const pan = dynEnabled ? keyPan(rawKey) : 0;
-      if (kind === 'back') {
-        if (playGameSfx('hit', 0.45, 0.95 + Math.random() * 0.12, pan)) return;
-      } else if (kind === 'space') {
-        if (playGameSfx('punch', 0.54, 0.94 + Math.random() * 0.12, pan)) return;
+      if (kind === 'space') {
+        if (playGameSfx('punch', 0.34, 0.90 + Math.random() * 0.08, pan)) return;
       } else {
-        if (playGameSfx('lock', 0.48, (0.92 + Math.random() * 0.14) * pitchLift, pan)) return;
+        if (playGameSfx('lock', 0.32, (0.88 + Math.random() * 0.10) * pitchLift, pan)) return;
       }
     }
 
@@ -993,11 +1178,25 @@
   function updateMaskVisuals() {
     const cfg = currentState && currentState.config;
     const maskKey = (cfg && cfg.hmMask) || 'richard';
+    const maskDef = HOTLINE_MASKS[maskKey] || HOTLINE_MASKS.richard;
     const maskSrc = getHmSprite(`mask_${maskKey}`);
+    const showName = !cfg || cfg.showAccountName !== false;
+    const accName = (usageData && usageData.account && usageData.account.name) || 'Liquid Glass';
 
     const fab = document.getElementById(FAB_ID);
-    if (fab && maskSrc) {
-      fab.innerHTML = `<img src="${maskSrc}" alt="${maskKey}" class="hm-fab-mask" />`;
+    if (fab) {
+      fab.classList.toggle('compact', !showName);
+      const avatarHtml = maskSrc
+        ? `<img src="${maskSrc}" alt="${maskKey}" class="hm-fab-mask" />`
+        : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>`;
+      const subText = ostPlaying ? 'OST LIVE' : (maskDef ? maskDef.label : 'MIAMI');
+      fab.innerHTML = `
+        <span class="hm-fab-avatar">${avatarHtml}</span>
+        <span class="hm-fab-meta">
+          <span class="hm-fab-user">${escHtml(accName)}</span>
+          <span class="hm-fab-sub">${escHtml(subText)}</span>
+        </span>
+      `;
     }
 
     const hudMask = document.getElementById('ag-hm-hud-mask');
@@ -1099,28 +1298,32 @@
     hmComboCount++;
     hmScore += 10 + Math.min(60, hmComboCount * 2);
 
-    // Trigger HUD much more rarely: only after 10+ consecutive fast keys, bumping only every 5 keys
-    if (hmComboCount >= 10) {
+    // Trigger HUD cleanly on genuine streaks (>= 12 keys) with lush harmonic milestone blooms
+    if (hmComboCount >= 12) {
       const tier =
-        hmComboCount >= 55 ? 'GODLIKE!' :
-        hmComboCount >= 35 ? 'EXECUTION!' :
-        hmComboCount >= 22 ? 'BRUTAL!' : 'COMBO!';
+        hmComboCount >= 80 ? 'MIAMI GOD!' :
+        hmComboCount >= 50 ? 'OVERDRIVE!' :
+        hmComboCount >= 28 ? 'IN FLOW!' : 'COMBO';
       xEl.textContent = `x${hmComboCount}`;
       lblEl.textContent = tier;
       scoreEl.textContent = `${hmScore.toLocaleString('en-US')} PTS`;
       bonusEl.textContent = '';
 
       hud.classList.add('visible');
-      if (hmComboCount === 10 || hmComboCount % 5 === 0) {
+      if (hmComboCount === 12 || hmComboCount % 10 === 0) {
         hud.classList.remove('bump');
         void hud.offsetWidth;
         hud.classList.add('bump');
+      }
+      if (hmComboCount === 20 || hmComboCount === 40 || hmComboCount === 75 || hmComboCount === 120) {
+        playKeySound('combo-milestone');
+        addFluidSplash(window.innerWidth * 0.85, 90, -14, 8, 1.5);
       }
 
       barEl.style.transition = 'none';
       barEl.style.transform = 'scaleX(1)';
       void barEl.offsetWidth;
-      barEl.style.transition = 'transform 1.65s linear';
+      barEl.style.transition = 'transform 1.85s linear';
       barEl.style.transform = 'scaleX(0)';
     }
 
@@ -1180,49 +1383,22 @@
 
   function spawnClickReticle(x, y) {
     const cfg = currentState && currentState.config;
-    if (!cfg || !cfg.enabled || cfg.hmReticle === false) return;
+    // Disabled by default (opt-in subtle glass click ripple — ugly crosshair removed!)
+    if (!cfg || !cfg.enabled || cfg.hmReticle !== true) return;
     const fxLayer = document.getElementById(FX_LAYER_ID);
     if (!fxLayer) return;
 
     const maskDef = HOTLINE_MASKS[cfg.hmMask || 'richard'];
     const c1 = (maskDef && maskDef.sparkA) || '#ff2a85';
     const c2 = (maskDef && maskDef.sparkB) || '#00f5ff';
-    const crossSrc = getHmSprite('crosshair');
-
-    if (crossSrc) {
-      const img = document.createElement('img');
-      img.src = crossSrc;
-      img.className = 'ag-lbg-reticle-sprite';
-      img.style.left = `${x}px`;
-      img.style.top = `${y}px`;
-      img.style.setProperty('--ret-c1', c1);
-      img.style.setProperty('--ret-c2', c2);
-      fxLayer.appendChild(img);
-
-      const ring = document.createElement('span');
-      ring.className = 'ag-lbg-reticle-ring';
-      ring.style.left = `${x}px`;
-      ring.style.top = `${y}px`;
-      ring.style.setProperty('--ret-c1', c1);
-      ring.style.setProperty('--ret-c2', c2);
-      fxLayer.appendChild(ring);
-
-      if (cfg.uiSounds !== false) {
-        playGameSfx('lock', 0.12, 1.05 + Math.random() * 0.14, ((x / (window.innerWidth || 1280)) - 0.5) * 0.9);
-      }
-
-      setTimeout(() => { img.remove(); ring.remove(); }, 380);
-      return;
-    }
-
-    const el = document.createElement('div');
-    el.className = 'ag-lbg-reticle';
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    el.style.setProperty('--ret-c1', c1);
-    el.style.setProperty('--ret-c2', c2);
-    fxLayer.appendChild(el);
-    setTimeout(() => el.remove(), 360);
+    const ring = document.createElement('span');
+    ring.className = 'ag-lbg-reticle-ring';
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    ring.style.setProperty('--ret-c1', c1);
+    ring.style.setProperty('--ret-c2', c2);
+    fxLayer.appendChild(ring);
+    setTimeout(() => ring.remove(), 380);
   }
 
   // --- OST Radio Player + Profile Slots + Focus Mode (v7) ---
@@ -1299,15 +1475,97 @@
     return '';
   }
 
+  function fmtClock(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '0:00';
+    const s = Math.floor(sec);
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function startAudioVisualizer() {
+    if (ostVisRaf || !ostAnalyser || !ostFreqData) return;
+    const step = () => {
+      ostVisRaf = 0;
+      const cfg = currentState && currentState.config;
+      if (!ostPlaying || !ostAnalyser || document.hidden || !cfg || !cfg.enabled) {
+        document.documentElement.style.setProperty('--lbg-bass', '0');
+        document.documentElement.style.setProperty('--lbg-mid', '0');
+        document.documentElement.style.setProperty('--lbg-high', '0');
+        document.documentElement.style.setProperty('--lbg-music-hue', '0deg');
+        return;
+      }
+      ostAnalyser.getByteFrequencyData(ostFreqData);
+      let bassSum = 0;
+      let midSum = 0;
+      let highSum = 0;
+      for (let i = 0; i < 5; i++) bassSum += ostFreqData[i] || 0;
+      for (let i = 5; i < 18; i++) midSum += ostFreqData[i] || 0;
+      for (let i = 18; i < 36; i++) highSum += ostFreqData[i] || 0;
+      const bass = Math.min(1, bassSum / (5 * 220));
+      const mid = Math.min(1, midSum / (13 * 195));
+      const high = Math.min(1, highSum / (18 * 165));
+
+      if (cfg.audioReactive !== false) {
+        document.documentElement.style.setProperty('--lbg-bass', bass.toFixed(3));
+        document.documentElement.style.setProperty('--lbg-mid', mid.toFixed(3));
+        document.documentElement.style.setProperty('--lbg-high', high.toFixed(3));
+        const hue = ((mid - high) * 28).toFixed(1);
+        document.documentElement.style.setProperty('--lbg-music-hue', `${hue}deg`);
+
+        // Organic bass kick bloom on background fluid canvas
+        const now = performance.now();
+        if (bass > 0.62 && now - lastBeatSplashTs > 460 && (cfg.trailMode || 'fluid') !== 'off') {
+          lastBeatSplashTs = now;
+          const vw = window.innerWidth || 1280;
+          const vh = window.innerHeight || 800;
+          addFluidSplash(vw * (0.2 + Math.random() * 0.6), vh * (0.2 + Math.random() * 0.6), (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 14, 1.25);
+        }
+      }
+
+      // Live 12-bar spectrum inside floating Spotify mini-player
+      const mp = document.getElementById(MINI_PLAYER_ID);
+      if (mp && mp.classList.contains('visible')) {
+        const bars = mp.querySelectorAll('.lbg-eq-bar');
+        bars.forEach((bar, idx) => {
+          const bin = Math.min(ostFreqData.length - 1, Math.floor(idx * 2.6));
+          const val = (ostFreqData[bin] || 0) / 255;
+          bar.style.transform = `scaleY(${Math.max(0.14, val).toFixed(2)})`;
+        });
+        const fill = mp.querySelector('#lbg-mp-fill');
+        const curEl = mp.querySelector('#lbg-mp-cur');
+        const durEl = mp.querySelector('#lbg-mp-dur');
+        if (ostAudioEl && ostAudioEl.duration > 0) {
+          const pct = (ostAudioEl.currentTime / ostAudioEl.duration) * 100;
+          if (fill) fill.style.width = `${Math.min(100, pct).toFixed(1)}%`;
+          if (curEl) curEl.textContent = fmtClock(ostAudioEl.currentTime);
+          if (durEl) durEl.textContent = fmtClock(ostAudioEl.duration);
+        }
+      }
+
+      ostVisRaf = requestAnimationFrame(step);
+    };
+    ostVisRaf = requestAnimationFrame(step);
+  }
+
   function ensureOstAudio() {
     if (!ostAudioEl) {
       ostAudioEl = document.createElement('audio');
       ostAudioEl.crossOrigin = 'anonymous';
       ostAudioEl.preload = 'none';
-      ostAudioEl.addEventListener('ended', () => ostPlayIndex(ostTrackIdx + 1, true));
+      ostAudioEl.addEventListener('ended', () => {
+        const tracks = getOstTracks();
+        if (ostShuffle && tracks.length > 1) {
+          let rnd = Math.floor(Math.random() * tracks.length);
+          if (rnd === ostTrackIdx) rnd = (rnd + 1) % tracks.length;
+          ostPlayIndex(rnd, true);
+        } else {
+          ostPlayIndex(ostTrackIdx + 1, true);
+        }
+      });
       ostAudioEl.addEventListener('error', () => {
         ostPlaying = false;
-        showToast('Restart Antigravity once to enable MP3 streaming');
+        showToast('Run reapply.ps1 once to enable MP3 streaming');
+        renderMiniPlayer();
         if (studioOpen) renderStudio();
       });
     }
@@ -1319,10 +1577,15 @@
         ostFilterNode.type = 'lowpass';
         ostFilterNode.frequency.value = ostMuffled ? 520 : 20000;
         ostFilterNode.Q.value = 1.4;
+        ostAnalyser = ctx.createAnalyser();
+        ostAnalyser.fftSize = 128;
+        ostAnalyser.smoothingTimeConstant = 0.82;
+        ostFreqData = new Uint8Array(ostAnalyser.frequencyBinCount);
         ostGainNode = ctx.createGain();
         ostGainNode.gain.value = Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25);
         ostSourceNode.connect(ostFilterNode);
-        ostFilterNode.connect(ostGainNode);
+        ostFilterNode.connect(ostAnalyser);
+        ostAnalyser.connect(ostGainNode);
         ostGainNode.connect(ctx.destination);
       } catch {
         ostAudioEl.volume = Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25);
@@ -1367,12 +1630,15 @@
       if (ctx && ctx.state === 'suspended') void ctx.resume();
       audio.play().then(() => {
         ostPlaying = true;
+        startAudioVisualizer();
         void savePatch({ ostLastTrack: track.file }, false);
         showToast(`OST: ${track.title}`);
+        renderMiniPlayer();
         if (studioOpen) renderStudio();
       }).catch(() => {
         ostPlaying = false;
         showToast('Audio playback blocked — click Play again');
+        renderMiniPlayer();
         if (studioOpen) renderStudio();
       });
     }
@@ -1391,11 +1657,14 @@
     if (ostPlaying && !audio.paused) {
       audio.pause();
       ostPlaying = false;
+      renderMiniPlayer();
     } else {
       const ctx = getAudioCtx();
       if (ctx && ctx.state === 'suspended') void ctx.resume();
       audio.play().then(() => {
         ostPlaying = true;
+        startAudioVisualizer();
+        renderMiniPlayer();
         if (studioOpen) renderStudio();
       }).catch(() => {});
     }
@@ -1405,7 +1674,15 @@
   function ostToggleMuffle() {
     ostMuffled = !ostMuffled;
     applyOstAudioParams();
-    showToast(ostMuffled ? 'OST: Hotline Club Muffle ON' : 'OST: Full Spectrum');
+    showToast(ostMuffled ? 'OST: Club Muffle ON' : 'OST: Full Spectrum');
+    renderMiniPlayer();
+    if (studioOpen) renderStudio();
+  }
+
+  function ostToggleShuffle() {
+    ostShuffle = !ostShuffle;
+    showToast(ostShuffle ? 'OST: Shuffle ON' : 'OST: Sequential');
+    renderMiniPlayer();
     if (studioOpen) renderStudio();
   }
 
@@ -1582,22 +1859,22 @@
         box-shadow: 0 0 14px rgba(0, 245, 255, 0.38), 0 0 10px rgba(255, 42, 133, 0.28) !important;
       }
 
-      /* Chat collapsible/thinking/status bars (zero nested backdrop-filter lag!) */
+      /* Chat collapsible/thinking/status bars — crisp readable dark frosted glass (no pink washout!) */
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(120deg, rgba(22, 32, 56, 0.52) 0%, rgba(44, 22, 62, 0.48) 50%, rgba(16, 42, 58, 0.52) 100%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        background-image: linear-gradient(125deg, rgba(14, 19, 32, 0.64) 0%, rgba(22, 16, 36, 0.62) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
         border-radius: 12px !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease, background-image 0.2s ease !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease, background-image 0.18s ease !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover {
-        background-image: linear-gradient(120deg, rgba(0, 224, 255, 0.24) 0%, rgba(255, 42, 133, 0.24) 50%, rgba(168, 85, 247, 0.26) 100%) !important;
-        border-color: rgba(110, 220, 255, 0.48) !important;
+        background-image: linear-gradient(125deg, rgba(16, 24, 42, 0.80) 0%, rgba(28, 18, 44, 0.78) 100%) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 52%, rgba(255, 255, 255, 0.22)) !important;
         box-shadow:
-          0 6px 22px rgba(0, 0, 0, 0.3),
-          0 0 14px rgba(0, 238, 255, 0.2),
-          inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+          0 6px 22px rgba(0, 0, 0, 0.36),
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 20%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] > *,
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover > * {
@@ -1878,12 +2155,12 @@
         background-color: transparent !important;
       }
 
-      /* Continuous Rotating Neon/Liquid Glass Border on Chat Composer (hollow masked ring — zero interior bleed!) */
+      /* Refined Liquid Glass Composer Rim — classy thin prism edge, never blinding, reacts to typing & bass */
       html.ag-lbg-enabled .ag-lbg-composer-card {
         position: relative !important;
         border-radius: 18px !important;
-        border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        background: rgba(14, 17, 26, 0.72) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        background: rgba(11, 14, 22, 0.74) !important;
         background-image: none !important;
         transition: box-shadow 0.35s ease, border-color 0.3s ease !important;
       }
@@ -1893,8 +2170,16 @@
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        padding: 1.5px;
-        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #a855f7, #ffe600, var(--hm-c2, #00f5ff));
+        padding: 1.2px;
+        background: conic-gradient(
+          from var(--lbg-border-angle),
+          color-mix(in srgb, var(--hm-c2, #00f5ff) 72%, rgba(255, 255, 255, 0.35)),
+          rgba(255, 255, 255, 0.14),
+          color-mix(in srgb, var(--hm-c1, #ff2a85) 72%, rgba(255, 255, 255, 0.3)),
+          rgba(168, 85, 247, 0.38),
+          rgba(255, 255, 255, 0.12),
+          color-mix(in srgb, var(--hm-c2, #00f5ff) 72%, rgba(255, 255, 255, 0.35))
+        );
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -1902,36 +2187,37 @@
         pointer-events: none;
         z-index: 2;
         opacity: 0;
-        transition: opacity 0.3s ease;
+        transition: opacity 0.35s ease;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused,
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card {
         border-color: transparent !important;
         box-shadow:
-          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent),
-          0 0 26px color-mix(in srgb, var(--hm-c1, #ff2a85) 18%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+          0 10px 30px rgba(0, 0, 0, 0.42),
+          0 0 calc(12px + var(--lbg-bass, 0) * 18px) color-mix(in srgb, var(--hm-c2, #00f5ff) 18%, transparent),
+          0 0 calc(16px + var(--lbg-bass, 0) * 20px) color-mix(in srgb, var(--hm-c1, #ff2a85) 14%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused::before,
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card::before {
-        opacity: 0.92;
-        animation: agLbgBorderSpin 4.2s linear infinite;
+        opacity: calc(0.56 + var(--lbg-bass, 0) * 0.38);
+        animation: agLbgBorderSpin 7.5s linear infinite;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing {
         border-color: transparent !important;
         box-shadow:
-          0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 44%, transparent),
-          0 0 42px color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+          0 12px 34px rgba(0, 0, 0, 0.48),
+          0 0 20px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent),
+          0 0 28px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing::before {
-        opacity: 1;
-        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #ffe600, #a855f7, #38ef7d, var(--hm-c2, #00f5ff));
-        animation: agLbgBorderSpin 1.5s linear infinite;
+        opacity: 0.96;
+        animation: agLbgBorderSpin 2.8s linear infinite;
       }
 
       @keyframes agLbgBorderSpin {
@@ -1962,27 +2248,65 @@
         background-color: transparent !important;
       }
 
-      /* Sidebar Iridescent Sections */
+      /* Sidebar Iridescent Sections — razor-sharp luminous text + clean dot accent + glass icon buttons (zero blurry box halo!) */
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head] {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
         font-weight: 700 !important;
-        letter-spacing: 0.04em !important;
-        background-size: 240% auto !important;
+        letter-spacing: 0.05em !important;
+        background-size: 220% auto !important;
         -webkit-background-clip: text !important;
         background-clip: text !important;
         -webkit-text-fill-color: transparent !important;
-        animation: agLbgShimmer 6s ease-in-out infinite !important;
+        filter: none !important;
+        text-shadow: none !important;
+        animation: agLbgShimmer 7s ease-in-out infinite !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head]::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        display: inline-block;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="pinned"] {
-        background-image: linear-gradient(90deg, #ffe29f 0%, #ffa99f 35%, #ff719a 65%, #ffe29f 100%) !important;
-        filter: drop-shadow(0 0 5px rgba(255, 180, 110, 0.28));
+        background-image: linear-gradient(90deg, #ffe29f 0%, #ff9a9e 50%, #ffe29f 100%) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="pinned"]::before {
+        background: #ffbe6b;
+        box-shadow: 0 0 8px rgba(255, 190, 107, 0.85), 0 0 14px rgba(255, 113, 154, 0.45);
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="projects"] {
-        background-image: linear-gradient(90deg, #5efce8 0%, #38bdf8 45%, #818cf8 80%, #5efce8 100%) !important;
-        filter: drop-shadow(0 0 5px rgba(56, 220, 248, 0.28));
+        background-image: linear-gradient(90deg, #5efce8 0%, #38bdf8 50%, #818cf8 100%) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="projects"]::before {
+        background: #46f5c0;
+        box-shadow: 0 0 8px rgba(70, 245, 192, 0.85), 0 0 14px rgba(56, 189, 248, 0.45);
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="chats"] {
-        background-image: linear-gradient(90deg, #c084fc 0%, #818cf8 45%, #f472b6 80%, #c084fc 100%) !important;
-        filter: drop-shadow(0 0 5px rgba(168, 112, 255, 0.28));
+        background-image: linear-gradient(90deg, #d8b4fe 0%, #818cf8 50%, #f472b6 100%) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="chats"]::before {
+        background: #c084fc;
+        box-shadow: 0 0 8px rgba(192, 132, 252, 0.85), 0 0 14px rgba(244, 114, 182, 0.45);
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-btn="1"] {
+        background: rgba(255, 255, 255, 0.05) !important;
+        border: 1px solid rgba(255, 255, 255, 0.10) !important;
+        border-radius: 7px !important;
+        color: rgba(235, 242, 255, 0.78) !important;
+        filter: none !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+        transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, transform 0.15s ease !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-btn="1"]:hover {
+        background: rgba(255, 255, 255, 0.13) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 55%, rgba(255, 255, 255, 0.28)) !important;
+        color: #ffffff !important;
+        box-shadow: 0 0 10px color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, transparent) !important;
+        transform: translateY(-0.5px);
       }
 
       /* Sidebar items: NEVER override position, transform, or overflow; kill ALL opaque dark hover boxes & fade masks inside/adjacent! */
@@ -2134,14 +2458,35 @@
         to { transform: rotate(360deg) translateZ(0); }
       }
 
-      /* === HOTLINE MIAMI v5 INTERACTIVE FX === */
+      /* === HOTLINE MIAMI + AUDIO-REACTIVE + POWER-SAVE === */
       html.ag-lbg-enabled {
         --lbg-bpm-boost: 0;
+        --lbg-bass: 0;
+        --lbg-mid: 0;
+        --lbg-high: 0;
+        --lbg-music-hue: 0deg;
+        --lbg-chaos-hue: 0deg;
         --lbg-shake-px: 1.8px;
       }
+      html.ag-lbg-paused * {
+        animation-play-state: paused !important;
+      }
       html.ag-lbg-enabled #ag-lbg-orbs {
-        filter: blur(46px) saturate(calc(1.35 + var(--lbg-bpm-boost) * 0.55)) brightness(calc(1 + var(--lbg-bpm-boost) * 0.16));
-        transition: opacity 0.35s ease;
+        filter:
+          blur(46px)
+          saturate(calc(1.35 + var(--lbg-bpm-boost) * 0.45 + var(--lbg-bass) * 0.55))
+          brightness(calc(1 + var(--lbg-bpm-boost) * 0.12 + var(--lbg-bass) * 0.22))
+          hue-rotate(calc(var(--lbg-music-hue) + var(--lbg-chaos-hue)));
+        transform: scale(calc(1 + var(--lbg-bass) * 0.045));
+        transition: opacity 0.35s ease, filter 0.35s ease;
+      }
+      html.ag-lbg-chaos-ripple #ag-lbg-scrim {
+        animation: agLbgChaosTape 0.36s ease-out;
+      }
+      @keyframes agLbgChaosTape {
+        0% { box-shadow: inset 0 0 0 transparent; }
+        35% { box-shadow: inset 0 60px 90px -50px color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent), inset 0 -60px 90px -50px color-mix(in srgb, var(--hm-c2, #00f5ff) 36%, transparent); }
+        100% { box-shadow: inset 0 0 0 transparent; }
       }
 
       html.ag-lbg-shaking body {
@@ -2498,93 +2843,294 @@
       }
 
       /* Floating Studio Trigger Pill */
+      /* Alive Draggable Mascot Bubble + Account Badge (never collides with Settings!) */
       #ag-liquid-bg-fab {
-        position: fixed; left: 112px; bottom: 8px; z-index: 2147482900;
-        width: 36px; height: 36px; border-radius: 999px;
-        border: 1.5px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 65%, rgba(255, 255, 255, 0.3));
-        background: linear-gradient(135deg, color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent), color-mix(in srgb, var(--hm-c2, #00f5ff) 36%, transparent));
-        backdrop-filter: blur(14px) saturate(1.8); -webkit-backdrop-filter: blur(14px) saturate(1.8);
-        box-shadow: 0 4px 18px color-mix(in srgb, var(--hm-c1, #ff2a85) 35%, rgba(0, 0, 0, 0.55)), inset 0 1px 0 rgba(255, 255, 255, 0.35);
-        cursor: pointer; display: flex; align-items: center; justify-content: center;
-        color: #fff; opacity: 0.94;
-        transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.14));
-        transition: opacity 0.2s ease, box-shadow 0.2s ease; user-select: none;
+        position: fixed; right: 22px; bottom: 20px; z-index: 2147482900;
+        height: 44px; min-width: 44px; padding: 4px 12px 4px 6px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: linear-gradient(135deg, rgba(16, 20, 34, 0.78), rgba(28, 16, 40, 0.76));
+        backdrop-filter: blur(18px) saturate(1.85); -webkit-backdrop-filter: blur(18px) saturate(1.85);
+        box-shadow:
+          0 8px 26px rgba(0, 0, 0, 0.48),
+          0 0 calc(14px + var(--lbg-bass, 0) * 22px) color-mix(in srgb, var(--hm-c1, #ff2a85) 30%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        cursor: grab; display: inline-flex; align-items: center; gap: 8px;
+        color: #f8fbff; opacity: 0.96;
+        transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.08 + var(--lbg-bass, 0) * 0.07));
+        transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s ease;
+        user-select: none; -webkit-app-region: no-drag;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
-      #ag-liquid-bg-fab:hover { opacity: 1; transform: scale(1.14); }
+      #ag-liquid-bg-fab.compact { padding: 4px; width: 44px; justify-content: center; gap: 0; }
+      #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 45%, transparent); }
+      #ag-liquid-bg-fab::before {
+        content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.3px;
+        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), rgba(255, 255, 255, 0.35), var(--hm-c2, #00f5ff));
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude;
+        pointer-events: none; animation: agLbgBorderSpin 6s linear infinite; opacity: 0.85;
+      }
+      #ag-liquid-bg-fab:hover {
+        opacity: 1;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.56), 0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+      }
+      #ag-liquid-bg-fab .hm-fab-avatar {
+        width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent), rgba(10, 12, 22, 0.72));
+        border: 1px solid rgba(255, 255, 255, 0.18); flex-shrink: 0; overflow: hidden;
+      }
+      #ag-liquid-bg-fab .hm-fab-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; text-align: left; max-width: 124px; }
+      #ag-liquid-bg-fab.compact .hm-fab-meta { display: none; }
+      #ag-liquid-bg-fab .hm-fab-user { font-size: 11.5px; font-weight: 700; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+      #ag-liquid-bg-fab .hm-fab-sub { font-size: 9.5px; font-weight: 600; color: color-mix(in srgb, var(--hm-c2, #00f5ff) 85%, #e2e8f0); letter-spacing: 0.04em; text-transform: uppercase; }
+      #ag-liquid-bg-fab.anim-spin .hm-fab-mask { animation: agLbgFabSpin 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+      #ag-liquid-bg-fab.anim-glitch .hm-fab-mask { animation: agLbgFabGlitch 0.42s steps(3); }
+      #ag-liquid-bg-fab.anim-pop { animation: agLbgFabPop 0.48s cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes agLbgFabSpin { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(190deg) scale(1.22); } 100% { transform: rotate(360deg) scale(1); } }
+      @keyframes agLbgFabGlitch {
+        0%, 100% { transform: translate(0, 0); filter: drop-shadow(-1px 0 0 #00f5ff) drop-shadow(1px 0 0 #ff2a85); }
+        33% { transform: translate(-2px, 1px) skewX(8deg); filter: drop-shadow(-3px 0 0 #00f5ff) drop-shadow(3px 0 0 #ff2a85); }
+        66% { transform: translate(2px, -1px) skewX(-6deg); filter: drop-shadow(2px 0 0 #ffe600) drop-shadow(-2px 0 0 #ff2a85); }
+      }
+      @keyframes agLbgFabPop { 0% { transform: scale(1); } 40% { transform: scale(1.16) translateY(-4px); } 100% { transform: scale(1); } }
 
-      /* Floating Studio Drawer v8 */
+      #ag-lbg-fab-whisper {
+        position: fixed; z-index: 2147482910; pointer-events: none;
+        padding: 6px 11px; border-radius: 12px;
+        background: linear-gradient(135deg, rgba(14, 18, 32, 0.88), rgba(28, 14, 42, 0.88));
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(255, 255, 255, 0.22));
+        backdrop-filter: blur(14px); color: #f8fbff;
+        font-family: "Consolas", -apple-system, sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, transparent);
+        opacity: 0; transform: translateY(8px) scale(0.94); transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        white-space: nowrap;
+      }
+      #ag-lbg-fab-whisper.show { opacity: 1; transform: translateY(0) scale(1); }
+
+      /* Floating Draggable Spotify-Style Glass Mini-Player */
+      #ag-lbg-mini-player {
+        position: fixed; left: 268px; bottom: 20px; z-index: 2147482890;
+        width: 224px; border-radius: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: linear-gradient(135deg, rgba(13, 17, 30, 0.82), rgba(24, 14, 38, 0.80));
+        backdrop-filter: blur(22px) saturate(1.9); -webkit-backdrop-filter: blur(22px) saturate(1.9);
+        box-shadow:
+          0 12px 34px rgba(0, 0, 0, 0.52),
+          0 0 calc(10px + var(--lbg-bass, 0) * 24px) color-mix(in srgb, var(--hm-c1, #ff2a85) 26%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        color: #f8fbff; padding: 7px 10px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        opacity: 0; pointer-events: none; transform: translateY(14px) scale(0.94);
+        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+        user-select: none; -webkit-app-region: no-drag; cursor: grab; box-sizing: border-box;
+      }
+      #ag-lbg-mini-player.visible { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+      #ag-lbg-mini-player.dragging { cursor: grabbing; transition: none; }
+      #ag-lbg-mini-player:hover, #ag-lbg-mini-player.expanded { width: 320px; padding: 10px 12px; }
+      #ag-lbg-mini-player * { box-sizing: border-box; text-shadow: none !important; }
+      .lbg-mp-top { display: flex; align-items: center; gap: 9px; }
+      .lbg-mp-disc {
+        width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; position: relative;
+        background: radial-gradient(circle at 50% 50%, #1a1f36 0%, #0b0e18 60%, #ff2a85 100%);
+        border: 1.5px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 60%, rgba(255, 255, 255, 0.3));
+        display: flex; align-items: center; justify-content: center; overflow: hidden;
+        box-shadow: 0 0 calc(8px + var(--lbg-bass, 0) * 16px) color-mix(in srgb, var(--hm-c1, #ff2a85) 45%, transparent);
+      }
+      .lbg-mp-disc.spinning { animation: agLbgSpin 8s linear infinite; }
+      .lbg-mp-disc img { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; }
+      .lbg-mp-info { flex: 1; min-width: 0; }
+      .lbg-mp-title { font-size: 11.5px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .lbg-mp-sub { font-size: 9.5px; color: rgba(216, 228, 255, 0.65); display: flex; align-items: center; gap: 6px; margin-top: 1px; }
+      .lbg-mp-eq { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex-shrink: 0; }
+      .lbg-eq-bar {
+        width: 2.5px; height: 14px; border-radius: 99px; transform-origin: bottom center; transform: scaleY(0.2);
+        background: linear-gradient(180deg, var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85));
+        transition: transform 0.06s linear;
+      }
+      .lbg-mp-extra {
+        max-height: 0; opacity: 0; overflow: hidden;
+        transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin-top 0.24s ease;
+      }
+      #ag-lbg-mini-player:hover .lbg-mp-extra, #ag-lbg-mini-player.expanded .lbg-mp-extra { max-height: 82px; opacity: 1; margin-top: 9px; }
+      .lbg-mp-scrub { width: 100%; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); cursor: pointer; overflow: hidden; margin-bottom: 4px; }
+      .lbg-mp-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85)); transition: width 0.15s linear; }
+      .lbg-mp-times { display: flex; justify-content: space-between; font-size: 9.5px; color: rgba(220, 232, 255, 0.58); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+      .lbg-mp-ctrls { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+      .lbg-mp-btn {
+        border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+        color: #eef4ff; border-radius: 9px; height: 26px; padding: 0 8px;
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        font-size: 10.5px; font-weight: 600; cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+      }
+      .lbg-mp-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
+      .lbg-mp-btn:active { transform: scale(0.94); }
+      .lbg-mp-btn.on { border-color: var(--hm-c2, #00f5ff); background: color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent); color: #fff; }
+
+      /* Auto-Opening Russian Hotline Miami AI Mission Feed */
+      #ag-lbg-ai-feed {
+        position: fixed; top: 44px; right: 18px; z-index: 2147482860;
+        width: 318px; border-radius: 16px;
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, rgba(255, 255, 255, 0.18));
+        background: linear-gradient(145deg, rgba(11, 15, 26, 0.84), rgba(22, 12, 34, 0.84));
+        backdrop-filter: blur(22px) saturate(1.8); -webkit-backdrop-filter: blur(22px) saturate(1.8);
+        box-shadow:
+          0 16px 42px rgba(0, 0, 0, 0.56),
+          0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 14%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        color: #f1f5ff; padding: 10px 12px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        opacity: 0; pointer-events: none; transform: translateX(16px) scale(0.97);
+        transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        user-select: none; -webkit-app-region: no-drag; cursor: grab; box-sizing: border-box;
+      }
+      #ag-lbg-ai-feed.open { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); }
+      #ag-lbg-ai-feed.dragging { cursor: grabbing; transition: none; }
+      #ag-lbg-ai-feed * { box-sizing: border-box; text-shadow: none !important; }
+      .lbg-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
+      .lbg-ai-tag {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+        color: #7ef9ff;
+      }
+      .lbg-ai-pulse { width: 7px; height: 7px; border-radius: 50%; background: #ff2a85; box-shadow: 0 0 10px #ff2a85; animation: agLbgPulseDot 1.1s ease-in-out infinite; }
+      .lbg-ai-pulse.idle { background: #34d399; box-shadow: 0 0 8px #34d399; animation: none; }
+      .lbg-ai-now {
+        padding: 7px 9px; border-radius: 10px; margin-bottom: 7px;
+        background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.10);
+      }
+      .lbg-ai-phase { font-size: 12px; font-weight: 700; color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+      .lbg-ai-detail { font-size: 10.5px; color: rgba(218, 228, 255, 0.72); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lbg-ai-steps { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; }
+      .lbg-ai-step { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: rgba(226, 234, 255, 0.78); }
+      .lbg-ai-step.done { color: rgba(134, 239, 172, 0.85); }
+      .lbg-ai-step.active { color: #ffffff; font-weight: 600; }
+      .lbg-ai-log { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid rgba(255, 255, 255, 0.09); padding-top: 6px; }
+      .lbg-ai-log-row { font-size: 10px; color: rgba(203, 213, 225, 0.72); display: flex; justify-content: space-between; gap: 8px; }
+      .lbg-ai-log-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+      /* Handcrafted Liquid Glass Miami Studio Drawer */
       #ag-liquid-bg-studio {
-        position: fixed; left: 14px; bottom: 50px; z-index: 2147483000;
-        width: 386px; max-height: calc(100vh - 76px); overflow-y: auto;
-        border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.22);
-        background: rgba(14, 17, 26, 0.88);
-        backdrop-filter: blur(28px) saturate(1.85); -webkit-backdrop-filter: blur(28px) saturate(1.85);
-        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        position: fixed; right: 22px; bottom: 72px; z-index: 2147483000;
+        width: 392px; max-height: calc(100vh - 96px); overflow-y: auto;
+        border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.19);
+        background: linear-gradient(155deg, rgba(12, 15, 25, 0.88), rgba(20, 12, 32, 0.88));
+        backdrop-filter: blur(30px) saturate(1.9); -webkit-backdrop-filter: blur(30px) saturate(1.9);
+        box-shadow: 0 26px 68px rgba(0, 0, 0, 0.68), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 12%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24);
         color: #eef2ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
         font-size: 12px !important; padding: 14px; display: none; box-sizing: border-box;
       }
-      #ag-liquid-bg-studio.open { display: block; }
+      #ag-liquid-bg-studio.open { display: block; animation: agLbgDrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes agLbgDrawerIn { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
       #ag-liquid-bg-studio * { box-sizing: border-box; text-shadow: none !important; }
+      #ag-liquid-bg-studio::-webkit-scrollbar { width: 5px; }
+      #ag-liquid-bg-studio::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
       .lbg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
-      .lbg-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+      .lbg-title {
+        font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+        background: linear-gradient(90deg, #ffffff, #7ef9ff, #ff66b2);
+        -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      }
       .lbg-tabs {
         display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px;
-        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 10px;
+        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 3px; border-radius: 12px; margin-bottom: 11px;
       }
       .lbg-tabs button {
-        border: none; background: transparent; color: rgba(255, 255, 255, 0.68);
-        padding: 6px 2px; border-radius: 7px; font-size: 10px; font-weight: 600; cursor: pointer;
+        border: none; background: transparent; color: rgba(226, 232, 240, 0.64);
+        padding: 6px 2px; border-radius: 8px; font-size: 10px; font-weight: 600; cursor: pointer;
+        transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
       }
+      .lbg-tabs button:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
+      .lbg-tabs button:active { transform: scale(0.95); }
       .lbg-tabs button.active {
-        background: linear-gradient(135deg, rgba(255, 42, 133, 0.36), rgba(0, 224, 255, 0.36));
-        color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.34), rgba(0, 224, 255, 0.32));
+        color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 10px rgba(0, 0, 0, 0.26);
       }
-      .lbg-section { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(238, 242, 255, 0.55); margin: 8px 0 6px; }
+      .lbg-section { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: rgba(196, 214, 245, 0.58); margin: 9px 0 6px; }
       .lbg-seg {
         display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 8px;
+        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+        padding: 3px; border-radius: 11px; margin-bottom: 8px;
       }
       .lbg-seg.cols-4 { grid-template-columns: repeat(4, 1fr); }
       .lbg-seg button {
-        border: none; background: transparent; color: rgba(255, 255, 255, 0.72);
-        padding: 6px 4px; border-radius: 7px; font-size: 11px; font-weight: 500; cursor: pointer;
+        border: none; background: transparent; color: rgba(235, 242, 255, 0.7);
+        padding: 6px 4px; border-radius: 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+        transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
       }
-      .lbg-seg button.active { background: rgba(110, 200, 255, 0.32); color: #fff; }
+      .lbg-seg button:hover { color: #fff; }
+      .lbg-seg button:active { transform: scale(0.96); }
+      .lbg-seg button.active { background: rgba(110, 200, 255, 0.28); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24); }
       .lbg-presets, .lbg-toggles { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
       .lbg-chip {
-        border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06);
-        color: #e2e8f0; border-radius: 999px; padding: 5px 10px; font-size: 11px; cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.055);
+        color: #e2e8f0; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 500; cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
       }
-      .lbg-chip.active { border-color: rgba(255, 96, 178, 0.85); background: rgba(255, 42, 133, 0.24); color: #fff; }
+      .lbg-chip:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.24); }
+      .lbg-chip:active { transform: scale(0.96); }
+      .lbg-chip.active {
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 75%, rgba(255, 255, 255, 0.3));
+        background: linear-gradient(135deg, color-mix(in srgb, var(--hm-c1, #ff2a85) 26%, transparent), color-mix(in srgb, var(--hm-c2, #00f5ff) 20%, transparent));
+        color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 12px color-mix(in srgb, var(--hm-c1, #ff2a85) 20%, transparent);
+      }
       .lbg-sound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
       .lbg-sound-card {
-        border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05);
-        border-radius: 10px; padding: 8px; text-align: left; color: #eef2ff; cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.045);
+        border-radius: 12px; padding: 8px 9px; text-align: left; color: #eef2ff; cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
       }
-      .lbg-sound-card.active { border-color: rgba(0, 238, 255, 0.85); background: rgba(0, 210, 255, 0.2); }
-      .lbg-sound-card .sn { font-size: 12px; font-weight: 600; display: block; }
-      .lbg-sound-card .sd { font-size: 10px; color: rgba(238, 242, 255, 0.62); display: block; margin-top: 2px; }
+      .lbg-sound-card:hover { background: rgba(255, 255, 255, 0.09); transform: translateY(-1px); }
+      .lbg-sound-card:active { transform: scale(0.97); }
+      .lbg-sound-card.active {
+        border-color: rgba(0, 238, 255, 0.78);
+        background: linear-gradient(135deg, rgba(0, 210, 255, 0.18), rgba(255, 42, 133, 0.14));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 0 14px rgba(0, 224, 255, 0.18);
+      }
+      .lbg-sound-card .sn { font-size: 11.5px; font-weight: 700; display: block; }
+      .lbg-sound-card .sd { font-size: 10px; color: rgba(226, 234, 255, 0.62); display: block; margin-top: 2px; line-height: 1.3; }
       .lbg-drop {
-        border: 1px dashed rgba(255, 255, 255, 0.3); border-radius: 12px; padding: 9px;
+        border: 1px dashed rgba(255, 255, 255, 0.26); border-radius: 13px; padding: 10px;
         text-align: center; background: rgba(255, 255, 255, 0.04); margin-bottom: 8px; cursor: pointer;
+        transition: border-color 0.18s ease, background-color 0.18s ease;
       }
-      .lbg-drop.dragover { border-color: #60c8ff; background: rgba(96, 200, 255, 0.16); }
-      .lbg-slider { margin-bottom: 8px; }
-      .lbg-slider label { display: flex; justify-content: space-between; color: rgba(238, 242, 255, 0.82); margin-bottom: 2px; font-size: 11px; }
-      .lbg-slider input[type="range"] { width: 100%; accent-color: #ff4fa3; cursor: pointer; }
+      .lbg-drop:hover, .lbg-drop.dragover { border-color: #60c8ff; background: rgba(96, 200, 255, 0.14); }
+      .lbg-slider { margin-bottom: 9px; }
+      .lbg-slider label { display: flex; justify-content: space-between; color: rgba(232, 240, 255, 0.84); margin-bottom: 4px; font-size: 11px; font-weight: 500; }
+      .lbg-slider input[type="range"] {
+        -webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 99px;
+        background: rgba(255, 255, 255, 0.14); outline: none; cursor: pointer;
+      }
+      .lbg-slider input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+        background: linear-gradient(135deg, #ffffff, var(--hm-c2, #00f5ff));
+        border: 1.5px solid var(--hm-c1, #ff2a85);
+        box-shadow: 0 0 10px color-mix(in srgb, var(--hm-c1, #ff2a85) 60%, transparent);
+        transition: transform 0.12s ease;
+      }
+      .lbg-slider input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
       .lbg-media-list { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; margin-bottom: 8px; }
       .lbg-media-item {
         display: flex; align-items: center; justify-content: space-between; gap: 6px;
-        padding: 5px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.05);
-        border: 1px solid transparent; cursor: pointer;
+        padding: 6px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease;
       }
-      .lbg-media-item.active { border-color: rgba(112, 200, 255, 0.7); background: rgba(112, 200, 255, 0.18); }
+      .lbg-media-item:hover { background: rgba(255, 255, 255, 0.09); }
+      .lbg-media-item.active { border-color: rgba(112, 200, 255, 0.72); background: rgba(112, 200, 255, 0.16); }
       .lbg-media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
       .lbg-btn-sm {
-        border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.09);
-        color: #fff; border-radius: 7px; padding: 4px 8px; font-size: 11px; cursor: pointer;
+        border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.075);
+        color: #f8fbff; border-radius: 9px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
       }
-      .lbg-btn-sm:hover { background: rgba(255, 255, 255, 0.18); }
+      .lbg-btn-sm:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
+      .lbg-btn-sm:active { transform: scale(0.95); }
       .lbg-btn-sm.active-pill { border-color: #46f5c0; background: rgba(70, 245, 192, 0.24); color: #fff; }
       .lbg-btn-sm.upd-ready {
         border-color: #ff2a85;
@@ -2823,9 +3369,10 @@
       el.removeAttribute('data-ag-lbg-clear-bg');
       el.style.removeProperty('--ag-lbg-rgb');
     });
-    document.querySelectorAll('[data-ag-lbg-item], [data-ag-lbg-sec-head]').forEach((el) => {
+    document.querySelectorAll('[data-ag-lbg-item], [data-ag-lbg-sec-head], [data-ag-lbg-sec-btn]').forEach((el) => {
       el.removeAttribute('data-ag-lbg-item');
       el.removeAttribute('data-ag-lbg-sec-head');
+      el.removeAttribute('data-ag-lbg-sec-btn');
       el.style.removeProperty('animation-delay');
     });
     checkedSurfaceNodes = new WeakSet();
@@ -2836,10 +3383,11 @@
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
 
-    const textNodes = document.querySelectorAll('p, li, blockquote, h1, h2, h3');
+    const chatRoot = document.querySelector('main') || document;
+    const textNodes = chatRoot.querySelectorAll('p, li, blockquote, h1, h2, h3');
     for (const el of textNodes) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], aside, nav, header, button, [role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item]')) continue;
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], aside, nav, header, button, [role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item]')) continue;
       if (el.hasAttribute('data-ag-lbg-chat-text')) {
         if (el.tagName === 'H1' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '1');
         else if (el.tagName === 'H2' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '2');
@@ -2856,7 +3404,7 @@
       else if (el.tagName === 'H3') el.setAttribute('data-ag-lbg-heading', '3');
     }
 
-    const codeBlocks = document.querySelectorAll('pre');
+    const codeBlocks = chatRoot.querySelectorAll('pre');
     for (const pre of codeBlocks) {
       if (!(pre instanceof HTMLElement)) continue;
       if (pre.hasAttribute('data-ag-lbg-code')) continue;
@@ -2867,7 +3415,7 @@
     }
 
     // Style wide collapsible/thinking/status bars in chat (e.g., "Worked for 10m >", "1 file changed")
-    const chatBars = document.querySelectorAll('button, [role="button"], summary, div');
+    const chatBars = chatRoot.querySelectorAll('button, [role="button"], summary, div');
     const workedBarsFound = new Set();
     let latestWorkedText = '';
     for (const el of chatBars) {
@@ -2917,7 +3465,7 @@
 
     // Style right-aligned user message bubbles in chat as frosted Liquid Glass (cached with WeakSet to prevent lag)
     const vw = window.innerWidth || 1280;
-    const bubbleCandidates = document.querySelectorAll('div');
+    const bubbleCandidates = chatRoot.querySelectorAll('div');
     for (const el of bubbleCandidates) {
       if (!(el instanceof HTMLElement)) continue;
       if (checkedBubbleNodes.has(el)) continue;
@@ -2949,7 +3497,7 @@
   function tagIfPopover(el, vw, vh) {
     if (!(el instanceof HTMLElement)) return;
     if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-') || el.id.startsWith('ag-usage-monitor'))) return;
-    if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) return;
+    if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) return;
     if (el.hasAttribute('data-ag-lbg-popover')) return;
 
     const rect = el.getBoundingClientRect();
@@ -3010,18 +3558,22 @@
     let chatsY = null;
     const seenHeads = new Set();
 
-    // Scope queries to sidebar container when found (cuts ~3500 nodes -> ~120 nodes!)
-    let sidebarScope = document.querySelector('aside, nav');
-    if (sidebarScope) {
-      const sr = sidebarScope.getBoundingClientRect();
-      if (sr.width < 160 || sr.width > 420 || sr.height < vh * 0.5) sidebarScope = null;
+    // Scope queries to cached sidebar container when found (cuts ~3500 nodes -> ~120 nodes for instant scroll!)
+    let sidebarScope = cachedSidebarRoot && cachedSidebarRoot.isConnected ? cachedSidebarRoot : null;
+    if (!sidebarScope) {
+      sidebarScope = document.querySelector('aside, nav');
+      if (sidebarScope) {
+        const sr = sidebarScope.getBoundingClientRect();
+        if (sr.width < 160 || sr.width > 420 || sr.height < vh * 0.5) sidebarScope = null;
+      }
+      cachedSidebarRoot = sidebarScope;
     }
     const queryRoot = sidebarScope || document;
 
     const textEls = queryRoot.querySelectorAll('div, span, p, h2, h3, h4, button');
     for (const el of textEls) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-usage-hud, #ag-lbg-usage-popover')) continue;
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed')) continue;
       if (el.children.length > 2) continue;
       // Never tag wrapper rows holding icons/buttons or another matching child span (prevents blown-out neon halo!)
       if (el.querySelector('svg, button')) continue;
@@ -3040,18 +3592,32 @@
       }
       if (hasMatchingChild) continue;
 
+      const tagRowButtons = (headEl) => {
+        const row = headEl.parentElement && headEl.parentElement.parentElement ? headEl.parentElement.parentElement : headEl.parentElement;
+        if (!(row instanceof HTMLElement)) return;
+        row.querySelectorAll('button, [role="button"]').forEach((b) => {
+          if (b instanceof HTMLElement && !b.hasAttribute('data-ag-lbg-sec-head') && b.querySelector('svg')) {
+            const br = b.getBoundingClientRect();
+            if (br.width <= 38 && br.height <= 34) b.setAttribute('data-ag-lbg-sec-btn', '1');
+          }
+        });
+      };
+
       if (txt === 'pinned conversations' || txt === 'pinned') {
         if (pinnedY === null || rect.top < pinnedY) pinnedY = rect.top;
         el.setAttribute('data-ag-lbg-sec-head', 'pinned');
         seenHeads.add(el);
+        tagRowButtons(el);
       } else if (txt === 'projects') {
         if (projectsY === null || rect.top < projectsY) projectsY = rect.top;
         el.setAttribute('data-ag-lbg-sec-head', 'projects');
         seenHeads.add(el);
+        tagRowButtons(el);
       } else if (txt === 'conversations') {
         if (chatsY === null || rect.top < chatsY) chatsY = rect.top;
         el.setAttribute('data-ag-lbg-sec-head', 'chats');
         seenHeads.add(el);
+        tagRowButtons(el);
       }
     }
 
@@ -3189,7 +3755,7 @@
     let leftMostRightBtn = vw - 148;
     for (const btn of topBtns) {
       if (!(btn instanceof HTMLElement)) continue;
-      if (btn.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) continue;
+      if (btn.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) continue;
       const rect = btn.getBoundingClientRect();
       if (rect.top > 42 || rect.height > 44 || rect.width > 64 || rect.width < 16) continue;
       if (rect.right < vw - 310) continue;
@@ -3249,7 +3815,7 @@
       if (checkedSurfaceNodes.has(el)) continue;
       if (SKIP_TAGS.has(el.tagName)) { checkedSurfaceNodes.add(el); continue; }
       if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-') || el.id.startsWith('ag-usage-monitor'))) { checkedSurfaceNodes.add(el); continue; }
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], pre, code')) { checkedSurfaceNodes.add(el); continue; }
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], pre, code')) { checkedSurfaceNodes.add(el); continue; }
       if (el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [aria-modal="true"]')) continue;
 
       const role = el.getAttribute('role');
@@ -3446,10 +4012,18 @@
     }
 
     const fab = document.getElementById(FAB_ID);
-    if (fab) fab.style.display = cfg.showFab === false ? 'none' : 'flex';
+    if (fab) {
+      fab.style.display = cfg.showFab === false ? 'none' : 'inline-flex';
+      if (cfg.fabPos) applySavedPos(fab, cfg.fabPos);
+    }
+    const mp = document.getElementById(MINI_PLAYER_ID);
+    if (mp && cfg.playerPos) applySavedPos(mp, cfg.playerPos);
+    const af = document.getElementById(AI_FEED_ID);
+    if (af && cfg.aiFeedPos) applySavedPos(af, cfg.aiFeedPos);
     if (state.updateStatus) updateStatus = state.updateStatus;
     updateMaskVisuals();
     renderUsageHud();
+    renderMiniPlayer();
     if (studioOpen && shouldRerenderStudio && !isDraggingSlider) renderStudio();
   }
 
@@ -3711,7 +4285,10 @@
       const res = await api.getUsage();
       if (res && res.ok) {
         usageData = res;
+        updateMaskVisuals();
         renderUsageHud();
+        updateAiFeedFromUsage(res);
+        checkAutoProjectProfile(res.activeTitle || '');
       }
     } catch {}
   }
@@ -3781,21 +4358,509 @@
     }
   }
 
+  // --- Draggable Widget Engine (persists x/y, viewport-safe, distinguishes drag vs click) ---
+  function clampWidgetPos(x, y, w, h) {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    return {
+      x: Math.max(8, Math.min(Math.max(8, vw - w - 8), Math.round(x))),
+      y: Math.max(40, Math.min(Math.max(40, vh - h - 8), Math.round(y))),
+    };
+  }
+
+  function applySavedPos(el, pos) {
+    if (!el || !pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
+    const rect = el.getBoundingClientRect();
+    const w = rect.width || 160;
+    const h = rect.height || 44;
+    const c = clampWidgetPos(pos.x, pos.y, w, h);
+    el.style.left = `${c.x}px`;
+    el.style.top = `${c.y}px`;
+    el.style.right = 'auto';
+    el.style.bottom = 'auto';
+  }
+
+  function makeDraggable(el, posKey, onClick) {
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+    let dragging = false;
+    let moved = false;
+
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target instanceof HTMLElement && e.target.closest('button, input, .lbg-mp-scrub')) {
+        if (e.target.closest('button') !== el) return;
+      }
+      const rect = el.getBoundingClientRect();
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      dragging = true;
+      moved = false;
+      try { el.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) > 5) {
+        moved = true;
+        el.classList.add('dragging');
+      }
+      if (!moved) return;
+      const rect = el.getBoundingClientRect();
+      const c = clampWidgetPos(origLeft + dx, origTop + dy, rect.width, rect.height);
+      el.style.left = `${c.x}px`;
+      el.style.top = `${c.y}px`;
+      el.style.right = 'auto';
+      el.style.bottom = 'auto';
+    });
+
+    const finishDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove('dragging');
+      try { el.releasePointerCapture(e.pointerId); } catch {}
+      if (moved) {
+        const rect = el.getBoundingClientRect();
+        const pos = { x: Math.round(rect.left), y: Math.round(rect.top) };
+        void savePatch({ [posKey]: pos }, false);
+        if (studioOpen && posKey === 'fabPos') positionStudioNearFab();
+      } else if (typeof onClick === 'function') {
+        onClick(e);
+      }
+    };
+
+    el.addEventListener('pointerup', finishDrag);
+    el.addEventListener('pointercancel', finishDrag);
+  }
+
+  function positionStudioNearFab() {
+    const st = document.getElementById(STUDIO_ID);
+    const fab = document.getElementById(FAB_ID);
+    if (!st || !fab) return;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+    const fr = fab.getBoundingClientRect();
+    const sw = 392;
+    const left = Math.max(12, Math.min(vw - sw - 12, fr.left + fr.width * 0.5 - sw * 0.5));
+    const openAbove = fr.top > vh * 0.48;
+    st.style.left = `${Math.round(left)}px`;
+    st.style.right = 'auto';
+    if (openAbove) {
+      st.style.bottom = `${Math.max(16, Math.round(vh - fr.top + 10))}px`;
+      st.style.top = 'auto';
+    } else {
+      st.style.top = `${Math.max(44, Math.round(fr.bottom + 10))}px`;
+      st.style.bottom = 'auto';
+    }
+  }
+
+  // --- Floating Draggable Spotify-Style Mini-Player ---
+  function ensureMiniPlayer() {
+    if (document.getElementById(MINI_PLAYER_ID)) return;
+    const mp = document.createElement('div');
+    mp.id = MINI_PLAYER_ID;
+    document.body.appendChild(mp);
+    makeDraggable(mp, 'playerPos', null);
+  }
+
+  function renderMiniPlayer() {
+    const mp = document.getElementById(MINI_PLAYER_ID);
+    if (!mp) return;
+    const cfg = currentState && currentState.config;
+    const show = Boolean(cfg && cfg.enabled && cfg.miniPlayerEnabled !== false && (ostPlaying || miniPlayerPinned));
+    mp.classList.toggle('visible', show);
+    if (!show) return;
+
+    const tracks = getOstTracks();
+    const track = tracks[ostTrackIdx] || { title: 'Hotline Miami OST', game: 'OST' };
+    const maskKey = (cfg && cfg.hmMask) || 'richard';
+    const maskSrc = getHmSprite(`mask_${maskKey}`);
+    const eqBars = Array.from({ length: 10 }, () => '<span class="lbg-eq-bar"></span>').join('');
+    const curT = ostAudioEl && Number.isFinite(ostAudioEl.currentTime) ? fmtClock(ostAudioEl.currentTime) : '0:00';
+    const durT = ostAudioEl && Number.isFinite(ostAudioEl.duration) ? fmtClock(ostAudioEl.duration) : '0:00';
+    const pct = ostAudioEl && ostAudioEl.duration > 0 ? Math.min(100, (ostAudioEl.currentTime / ostAudioEl.duration) * 100) : 0;
+
+    mp.innerHTML = `
+      <div class="lbg-mp-top">
+        <div class="lbg-mp-disc ${ostPlaying ? 'spinning' : ''}">
+          ${maskSrc ? `<img src="${maskSrc}" alt="" />` : ''}
+        </div>
+        <div class="lbg-mp-info">
+          <div class="lbg-mp-title">${escHtml(track.title)}</div>
+          <div class="lbg-mp-sub"><span>${escHtml(track.game || 'OST')}</span>${ostMuffled ? '<span style="color:#ff66b2;">MUFFLED</span>' : ''}</div>
+        </div>
+        <div class="lbg-mp-eq">${eqBars}</div>
+        <button class="lbg-mp-btn ${ostPlaying ? 'on' : ''}" id="lbg-mp-play" title="Play / Pause">
+          ${ostPlaying
+            ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>'
+            : '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>'}
+        </button>
+      </div>
+      <div class="lbg-mp-extra">
+        <div class="lbg-mp-scrub" id="lbg-mp-scrub"><div class="lbg-mp-fill" id="lbg-mp-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+        <div class="lbg-mp-times"><span id="lbg-mp-cur">${curT}</span><span id="lbg-mp-dur">${durT}</span></div>
+        <div class="lbg-mp-ctrls">
+          <button class="lbg-mp-btn" id="lbg-mp-prev" title="Previous"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
+          <button class="lbg-mp-btn" id="lbg-mp-next" title="Next"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 15,12 5,20"/><rect x="16.5" y="4" width="2.5" height="16"/></svg></button>
+          <button class="lbg-mp-btn ${ostShuffle ? 'on' : ''}" id="lbg-mp-shuf" title="Shuffle">Shuf</button>
+          <button class="lbg-mp-btn ${ostMuffled ? 'on' : ''}" id="lbg-mp-muf" title="Club Low-Pass">Club</button>
+          <button class="lbg-mp-btn" id="lbg-mp-hide" title="Hide Mini-Player">&times;</button>
+        </div>
+      </div>
+    `;
+
+    mp.querySelector('#lbg-mp-play')?.addEventListener('click', (e) => { e.stopPropagation(); ostTogglePlay(); });
+    mp.querySelector('#lbg-mp-prev')?.addEventListener('click', (e) => { e.stopPropagation(); ostPlayIndex(ostTrackIdx - 1, true); });
+    mp.querySelector('#lbg-mp-next')?.addEventListener('click', (e) => { e.stopPropagation(); ostPlayIndex(ostTrackIdx + 1, true); });
+    mp.querySelector('#lbg-mp-shuf')?.addEventListener('click', (e) => { e.stopPropagation(); ostToggleShuffle(); });
+    mp.querySelector('#lbg-mp-muf')?.addEventListener('click', (e) => { e.stopPropagation(); ostToggleMuffle(); });
+    mp.querySelector('#lbg-mp-hide')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      miniPlayerPinned = false;
+      mp.classList.remove('visible');
+    });
+    mp.querySelector('#lbg-mp-scrub')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!ostAudioEl || !ostAudioEl.duration) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      ostAudioEl.currentTime = ratio * ostAudioEl.duration;
+    });
+  }
+
+  // --- Auto-Opening Russian Hotline Miami AI Mission Feed ---
+  function cleanAiDetail(raw) {
+    let s = String(raw || '').trim();
+    if (!s) return '';
+    s = s.replace(/\(@['"]?[\s\S]*$/g, '').replace(/[A-Z]:\\[^\s]+?\\([^\\/\s]+)$/g, '$1').replace(/\s+/g, ' ').trim();
+    return s.length > 64 ? s.slice(0, 61) + '...' : s;
+  }
+
+  function translateActivityToRu(la, isRunning) {
+    if (!isRunning) return { label: 'Миссия завершена', detail: 'Готов к следующей задаче' };
+    if (!la) return { label: 'Обдумывает ход', detail: 'Анализирует контекст...' };
+    if (la.waitingApproval) return { label: 'Ждёт твоего добра', detail: cleanAiDetail(la.detail) || 'Требуется подтверждение' };
+    const tool = String(la.toolName || la.actionKey || '').toLowerCase();
+    const phase = String(la.phase || '').toLowerCase();
+    const detail = cleanAiDetail(la.detail);
+
+    if (tool.includes('read_file') || tool.includes('view')) return { label: 'Читает файл', detail: detail || 'Просмотр исходников' };
+    if (tool.includes('edit_file') || tool.includes('replace')) return { label: 'Правит код', detail: detail || 'Точечная правка' };
+    if (tool.includes('write_file')) return { label: 'Пишет файл', detail: detail || 'Сборка модуля' };
+    if (tool.includes('run_command') || tool.includes('exec')) return { label: 'Гоняет команду', detail: detail || 'Проверка в терминале' };
+    if (tool.includes('search_web') || tool.includes('browser')) return { label: 'Шерстит сеть', detail: detail || 'Поиск данных' };
+    if (tool.includes('grep') || tool.includes('find') || tool.includes('list')) return { label: 'Шмонает проект', detail: detail || 'Поиск по файлам' };
+    if (tool.includes('update_steps') || tool.includes('update_focus')) return { label: 'Обновляет план', detail: detail || 'Синхронизация этапов' };
+    if (tool.includes('subagent')) return { label: 'Запустил подельника', detail: detail || 'Параллельная задача' };
+    if (phase === 'thinking' || phase === 'reasoning') return { label: 'Обдумывает решение', detail: detail || 'Строит цепочку шагов' };
+    if (phase === 'responding' || phase === 'streaming' || phase === 'output') return { label: 'Пишет ответ', detail: detail || 'Выдаёт результат' };
+    if (tool) return { label: `Работает: ${tool}`, detail: detail || 'Выполняет действие' };
+    return { label: 'В работе', detail: detail || 'Обрабатывает задачу' };
+  }
+
+  function ensureAiFeed() {
+    if (document.getElementById(AI_FEED_ID)) return;
+    const el = document.createElement('div');
+    el.id = AI_FEED_ID;
+    document.body.appendChild(el);
+    makeDraggable(el, 'aiFeedPos', null);
+  }
+
+  function updateAiFeedFromUsage(d) {
+    const el = document.getElementById(AI_FEED_ID);
+    const cfg = currentState && currentState.config;
+    if (!el || !cfg || !cfg.enabled || cfg.aiFeedEnabled === false || cfg.focusMode) {
+      if (el) el.classList.remove('open');
+      return;
+    }
+
+    const running = Boolean(d && d.isRunning);
+    if (running && !aiFeedWasRunning) {
+      aiFeedDismissedRun = false;
+      aiFeedStartedAt = Date.now();
+      aiFeedHistory = [];
+      aiFeedLastSig = '';
+      clearTimeout(aiFeedHideTimer);
+    } else if (!running && aiFeedWasRunning && !aiFeedPinned) {
+      clearTimeout(aiFeedHideTimer);
+      aiFeedHideTimer = setTimeout(() => {
+        if (!aiFeedPinned) el.classList.remove('open');
+      }, 5500);
+    }
+    aiFeedWasRunning = running;
+
+    const shouldShow = aiFeedPinned || (running && !aiFeedDismissedRun) || (el.classList.contains('open') && !aiFeedDismissedRun);
+    if (!shouldShow) {
+      el.classList.remove('open');
+      return;
+    }
+
+    const ru = translateActivityToRu(d && d.liveActivity, running);
+    const sig = `${ru.label}|${ru.detail}`;
+    if (running && sig !== aiFeedLastSig) {
+      aiFeedLastSig = sig;
+      const elapsedSec = aiFeedStartedAt ? Math.max(0, Math.floor((Date.now() - aiFeedStartedAt) / 1000)) : 0;
+      aiFeedHistory.unshift({ label: ru.label, detail: ru.detail, time: fmtClock(elapsedSec) });
+      if (aiFeedHistory.length > 5) aiFeedHistory.length = 5;
+    }
+
+    const elapsedStr = aiFeedStartedAt ? fmtClock((Date.now() - aiFeedStartedAt) / 1000) : '0:00';
+    const speedStr = d && d.tps != null ? `${d.tps.toFixed(0)} t/s` : '';
+    const steps = d && d.liveActivity && d.liveActivity.taskSteps && Array.isArray(d.liveActivity.taskSteps.items)
+      ? d.liveActivity.taskSteps.items
+      : [];
+    const doneSteps = steps.filter((s) => s.status === 'done').length;
+    const stepPct = steps.length > 0 ? Math.round((doneSteps / steps.length) * 100) : 0;
+
+    el.innerHTML = `
+      <div class="lbg-ai-head">
+        <span class="lbg-ai-tag"><span class="lbg-ai-pulse ${running ? '' : 'idle'}"></span><span>50 BLESSINGS // ${running ? 'В РАБОТЕ' : 'ГОТОВО'}</span></span>
+        <div style="display:flex;gap:4px;">
+          <button class="lbg-btn-sm ${aiFeedPinned ? 'active-pill' : ''}" id="lbg-ai-pin" style="padding:2px 6px;font-size:10px;">${aiFeedPinned ? 'Закреп.' : 'Пин'}</button>
+          <button class="lbg-btn-sm" id="lbg-ai-hide" style="padding:2px 6px;font-size:10px;">Скрыть</button>
+        </div>
+      </div>
+      <div class="lbg-ai-now">
+        <div class="lbg-ai-phase">
+          <span>${escHtml(ru.label)}</span>
+          <span style="font-size:10.5px;color:#7ef9ff;font-variant-numeric:tabular-nums;">${elapsedStr}${speedStr ? ` &bull; ${speedStr}` : ''}</span>
+        </div>
+        ${ru.detail ? `<div class="lbg-ai-detail">${escHtml(ru.detail)}</div>` : ''}
+      </div>
+      ${steps.length > 0 ? `
+        <div style="margin-bottom:6px;">
+          <div style="display:flex;justify-content:space-between;font-size:9.5px;opacity:0.65;margin-bottom:3px;">
+            <span>План операции</span><span>${doneSteps}/${steps.length} (${stepPct}%)</span>
+          </div>
+          <div class="lbg-up-bar" style="height:4px;margin-bottom:5px;"><div class="lbg-up-bar-fill" style="width:${stepPct}%;background:linear-gradient(90deg,#00f5ff,#ff2a85);"></div></div>
+          <div class="lbg-ai-steps">
+            ${steps.slice(0, 5).map((st) => {
+              const cls = st.status === 'done' ? 'done' : (st.status === 'in_progress' ? 'active' : '');
+              const mark = st.status === 'done' ? '&#10003;' : (st.status === 'in_progress' ? '&#9656;' : '&#9675;');
+              return `<div class="lbg-ai-step ${cls}"><span>${mark}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(st.title)}</span></div>`;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+      ${aiFeedHistory.length > 1 ? `
+        <div class="lbg-ai-log">
+          ${aiFeedHistory.slice(1, 5).map((h) => `
+            <div class="lbg-ai-log-row">
+              <span>${escHtml(h.label)}${h.detail ? `: ${escHtml(h.detail)}` : ''}</span>
+              <span style="opacity:0.55;flex-shrink:0;">${h.time}</span>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+
+    el.classList.add('open');
+    el.querySelector('#lbg-ai-pin')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      aiFeedPinned = !aiFeedPinned;
+      updateAiFeedFromUsage(usageData);
+    });
+    el.querySelector('#lbg-ai-hide')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      aiFeedPinned = false;
+      aiFeedDismissedRun = true;
+      el.classList.remove('open');
+    });
+  }
+
+  // --- Miami Chaos Engine (Organic Non-Intrusive Unpredictability, 100% Toggleable) ---
+  const MIAMI_WHISPERS = [
+    '50 BLESSINGS // SIGNAL LOCKED',
+    'DO YOU LIKE WRITING CODE?',
+    'NEON TIDE SHIFTING',
+    'KEEP THE FLOW CLEAN',
+    'VHS TRACKING SYNCED',
+    'MIAMI FREQUENCY ACTIVE',
+    'NIGHT SHIFT // STAY SHARP',
+    'TAPE ROLLING — NO NOISE',
+  ];
+
+  function showMascotWhisper(text) {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.focusMode || cfg.mascotWhispers === false) return;
+    const fab = document.getElementById(FAB_ID);
+    if (!fab || fab.style.display === 'none') return;
+    let w = document.getElementById('ag-lbg-fab-whisper');
+    if (!w) {
+      w = document.createElement('div');
+      w.id = 'ag-lbg-fab-whisper';
+      document.body.appendChild(w);
+    }
+    w.textContent = text;
+    const fr = fab.getBoundingClientRect();
+    const vw = window.innerWidth || 1280;
+    const left = Math.max(12, Math.min(vw - 230, fr.left + fr.width * 0.5 - 95));
+    w.style.left = `${Math.round(left)}px`;
+    w.style.top = `${Math.max(42, Math.round(fr.top - 36))}px`;
+    w.classList.add('show');
+    clearTimeout(mascotWhisperTimer);
+    mascotWhisperTimer = setTimeout(() => w.classList.remove('show'), 2800);
+  }
+
+  function animateMascot(kind) {
+    const fab = document.getElementById(FAB_ID);
+    if (!fab) return;
+    fab.classList.remove('anim-spin', 'anim-glitch', 'anim-pop');
+    void fab.offsetWidth;
+    fab.classList.add(`anim-${kind}`);
+    clearTimeout(mascotAnimTimer);
+    mascotAnimTimer = setTimeout(() => fab.classList.remove(`anim-${kind}`), 750);
+  }
+
+  function triggerChaosEvent(manual = false) {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.focusMode || document.hidden) return;
+    if (!manual && cfg.chaosMode === false) return;
+
+    const roll = Math.floor(Math.random() * 4);
+    if (roll === 0) {
+      // Mascot playful animation + whisper
+      const anims = ['spin', 'glitch', 'pop'];
+      animateMascot(anims[Math.floor(Math.random() * anims.length)]);
+      const line = MIAMI_WHISPERS[Math.floor(Math.random() * MIAMI_WHISPERS.length)];
+      showMascotWhisper(line);
+    } else if (roll === 1) {
+      // Ambient liquid prism plume drifting organically across backdrop
+      const vw = window.innerWidth || 1280;
+      const vh = window.innerHeight || 800;
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          addFluidSplash(vw * (0.18 + Math.random() * 0.64), vh * (0.18 + Math.random() * 0.64), (Math.random() - 0.5) * 28, (Math.random() - 0.5) * 22, 1.45);
+        }, i * 160);
+      }
+      if (manual) showMascotWhisper('PRISM DRIFT');
+    } else if (roll === 2) {
+      // Temporary smooth neon horizon hue wash (melts back cleanly)
+      const deg = (Math.random() > 0.5 ? 1 : -1) * (18 + Math.floor(Math.random() * 28));
+      document.documentElement.style.setProperty('--lbg-chaos-hue', `${deg}deg`);
+      clearTimeout(chaosHueTimer);
+      chaosHueTimer = setTimeout(() => {
+        document.documentElement.style.setProperty('--lbg-chaos-hue', '0deg');
+      }, 6500);
+      animateMascot('pop');
+      if (manual) showMascotWhisper(`HORIZON SHIFT ${deg > 0 ? '+' : ''}${deg}deg`);
+    } else {
+      // Subtle VHS edge ripple along backdrop scrim
+      document.documentElement.classList.remove('ag-lbg-chaos-ripple');
+      void document.documentElement.offsetWidth;
+      document.documentElement.classList.add('ag-lbg-chaos-ripple');
+      setTimeout(() => document.documentElement.classList.remove('ag-lbg-chaos-ripple'), 420);
+      animateMascot('glitch');
+      if (manual) showMascotWhisper('TAPE RIPPLE');
+    }
+  }
+
+  function scheduleNextChaos() {
+    clearTimeout(chaosTimer);
+    const delayMs = 42000 + Math.floor(Math.random() * 56000);
+    chaosTimer = setTimeout(() => {
+      triggerChaosEvent(false);
+      scheduleNextChaos();
+    }, delayMs);
+  }
+
+  // --- Auto-Profile Switch by Active Project / Conversation Title ---
+  function checkAutoProjectProfile(title) {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || !cfg.autoProjectProfile || !title) return;
+    const norm = String(title).trim().toLowerCase();
+    if (!norm || norm === lastAutoProjectTitle) return;
+    lastAutoProjectTitle = norm;
+    const rules = cfg.projectRules || {};
+    for (const slot of [1, 2, 3, 4]) {
+      const raw = String(rules[slot] || '');
+      const words = raw.split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+      if (words.some((w) => norm.includes(w))) {
+        if (Number(cfg.activeSlot) !== slot) {
+          loadProfileSlot(slot);
+        }
+        break;
+      }
+    }
+  }
+
+  // --- Preset JSON Export / Import ---
+  function exportPresetJson() {
+    const cfg = currentState && currentState.config;
+    if (!cfg) return;
+    const out = {};
+    for (const k of SLOT_KEYS) {
+      if (cfg[k] !== undefined) out[k] = cfg[k];
+    }
+    const jsonStr = JSON.stringify({ format: 'liquid-glass-miami-preset', version: 2, config: out }, null, 2);
+    try { void navigator.clipboard.writeText(jsonStr); } catch {}
+    const blob = new Blob([jsonStr], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'liquid-glass-miami-preset.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    showToast('Preset JSON exported & copied');
+  }
+
+  function importPresetJson() {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json,application/json';
+    inp.addEventListener('change', () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(String(r.result || ''));
+          const patch = parsed && parsed.config && typeof parsed.config === 'object' ? parsed.config : parsed;
+          if (!patch || typeof patch !== 'object') throw new Error('Invalid JSON');
+          const safe = {};
+          for (const k of SLOT_KEYS) {
+            if (patch[k] !== undefined) safe[k] = patch[k];
+          }
+          void savePatch({ ...safe, enabled: true }, true);
+          triggerVhsSwitch('PRESET IMPORTED');
+          showToast('Preset JSON imported');
+        } catch {
+          showToast('Invalid preset JSON file');
+        }
+      };
+      r.readAsText(f);
+    });
+    inp.click();
+  }
+
   function ensureStudioUi() {
     if (!document.getElementById(FAB_ID)) {
-      const fab = document.createElement('button');
+      const fab = document.createElement('div');
       fab.id = FAB_ID;
-      fab.title = 'Liquid Glass Studio v8 (Ctrl+Shift+B)';
-      fab.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/><path d="M12 7a5 5 0 0 1 5 5"/></svg>`;
-      fab.addEventListener('click', (e) => {
+      fab.setAttribute('role', 'button');
+      fab.setAttribute('tabindex', '0');
+      fab.title = 'Liquid Glass Miami — Click: Studio | Drag: Move | Double-click: Surprise (Ctrl+Shift+B)';
+      document.body.appendChild(fab);
+      makeDraggable(fab, 'fabPos', (e) => {
         e.stopPropagation();
         playKeySound('ui');
         studioOpen = !studioOpen;
         const st = document.getElementById(STUDIO_ID);
-        if (st) st.classList.toggle('open', studioOpen);
+        if (st) {
+          positionStudioNearFab();
+          st.classList.toggle('open', studioOpen);
+        }
         if (studioOpen) renderStudio();
       });
-      document.body.appendChild(fab);
+      fab.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        triggerChaosEvent(true);
+      });
     }
 
     if (!document.getElementById(STUDIO_ID)) {
@@ -3884,11 +4949,16 @@
         ${sliderHtml('trailSize', 'Swirl Size', 35, 160, 5, trailSize, 'px')}
         ${sliderHtml('trailDecay', 'Fade Speed', 0.02, 0.12, 0.005, trailDecay)}
 
-        <div class="lbg-section">Dynamic Glow Effects</div>
+        <div class="lbg-section">Dynamic Glow &amp; Miami Chaos Engine</div>
         <div class="lbg-toggles">
           <button class="lbg-chip ${cfg.sidebarGlow !== false ? 'active' : ''}" id="lbg-fx-sidebar">Sidebar Prism</button>
           <button class="lbg-chip ${cfg.typingFx !== false ? 'active' : ''}" id="lbg-fx-typing">Typing Sparks</button>
-          <button class="lbg-chip ${cfg.composerAlwaysGlow !== false ? 'active' : ''}" id="lbg-fx-comp-always">Always-Flow Input</button>
+          <button class="lbg-chip ${cfg.composerAlwaysGlow !== false ? 'active' : ''}" id="lbg-fx-comp-always">Glass Input Rim</button>
+          <button class="lbg-chip ${cfg.audioReactive !== false ? 'active' : ''}" id="lbg-fx-audioreact">Music-Reactive</button>
+          <button class="lbg-chip ${cfg.chaosMode !== false ? 'active' : ''}" id="lbg-fx-chaos">Chaos Engine</button>
+          <button class="lbg-chip ${cfg.mascotWhispers !== false ? 'active' : ''}" id="lbg-fx-whispers">Mascot Whispers</button>
+          <button class="lbg-chip ${cfg.hmReticle === true ? 'active' : ''}" id="lbg-fx-ripple">Click Ripple</button>
+          <button class="lbg-btn-sm" id="lbg-fx-surprise">Surprise Me</button>
         </div>
         ${sliderHtml('iridescence', 'Liquid Aurora', 0, 1.0, 0.02, cfg.iridescence)}
         ${sliderHtml('animSpeed', 'Flow Speed', 0.2, 3.0, 0.1, cfg.animSpeed, 'x')}
@@ -3915,7 +4985,6 @@
           <button class="lbg-chip ${cfg.hmVhs !== false ? 'active' : ''}" id="lbg-hm-vhs">VHS Tape Switch</button>
           <button class="lbg-chip ${cfg.hmStageClear !== false ? 'active' : ''}" id="lbg-hm-stage">Stage Clear + GO!</button>
           <button class="lbg-chip ${cfg.hmBpmPulse !== false ? 'active' : ''}" id="lbg-hm-bpm">Typing BPM Pulse</button>
-          <button class="lbg-chip ${cfg.hmReticle !== false ? 'active' : ''}" id="lbg-hm-reticle">Pixel Crosshair</button>
           <button class="lbg-chip ${cfg.hmShake !== false ? 'active' : ''}" id="lbg-hm-shake">Enter Shake</button>
           <button class="lbg-chip ${cfg.hmScanlines ? 'active' : ''}" id="lbg-hm-scan">CRT Scanlines</button>
         </div>
@@ -3930,13 +4999,19 @@
       const curTrack = tracks[ostTrackIdx] || null;
       const ostVol = Number(cfg.ostVolume ?? 0.25);
       bodyHtml = `
-        <div class="lbg-section">Hotline Miami Radio (Local OST Streaming)</div>
+        <div class="lbg-section">Miami Radio &amp; Floating Mini-Player</div>
         <div class="lbg-ost-bar">
-          <button class="lbg-btn-sm" id="lbg-ost-prev">&laquo;</button>
+          <button class="lbg-btn-sm" id="lbg-ost-prev" title="Previous"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
           <button class="lbg-btn-sm ${ostPlaying ? 'active-pill' : ''}" id="lbg-ost-play">${ostPlaying ? 'Pause' : 'Play'}</button>
-          <button class="lbg-btn-sm" id="lbg-ost-next">&raquo;</button>
+          <button class="lbg-btn-sm" id="lbg-ost-next" title="Next"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 15,12 5,20"/><rect x="16.5" y="4" width="2.5" height="16"/></svg></button>
           <span class="lbg-ost-title">${curTrack ? escHtml(curTrack.title) : 'No tracks'}</span>
-          <button class="lbg-btn-sm ${ostMuffled ? 'active-pill' : ''}" id="lbg-ost-muffle" title="Club Low-Pass Filter">Muffle</button>
+          <button class="lbg-btn-sm ${ostShuffle ? 'active-pill' : ''}" id="lbg-ost-shuf" title="Shuffle">Shuf</button>
+          <button class="lbg-btn-sm ${ostMuffled ? 'active-pill' : ''}" id="lbg-ost-muffle" title="Club Low-Pass Filter">Club</button>
+        </div>
+        <div class="lbg-toggles">
+          <button class="lbg-chip ${cfg.miniPlayerEnabled !== false ? 'active' : ''}" id="lbg-ost-mini">Floating Mini-Player</button>
+          <button class="lbg-btn-sm" id="lbg-ost-pin-mp">${miniPlayerPinned ? 'Hide Player' : 'Show Player'}</button>
+          <button class="lbg-chip ${cfg.autoProjectProfile ? 'active' : ''}" id="lbg-ost-autoproj">Auto-Profile by Project</button>
         </div>
         ${sliderHtml('ostVolume', 'Radio Volume', 0, 1.0, 0.02, ostVol)}
         <div class="lbg-ost-list">
@@ -3947,7 +5022,7 @@
             </div>
           `).join('')}
         </div>
-        <div class="lbg-section">Saved Profile Slots (1-Click Switch)</div>
+        <div class="lbg-section">Profile Slots (Ctrl+Alt+1..4) &amp; JSON Share</div>
         <div class="lbg-slot-grid">
           ${[1, 2, 3, 4].map((num) => {
             const p = (cfg.profiles && cfg.profiles[num]) || DEFAULT_PROFILES[num];
@@ -3962,6 +5037,10 @@
               </div>
             `;
           }).join('')}
+        </div>
+        <div class="lbg-toggles">
+          <button class="lbg-btn-sm" id="lbg-preset-export">Export Preset JSON</button>
+          <button class="lbg-btn-sm" id="lbg-preset-import">Import Preset JSON</button>
         </div>
       `;
     } else if (activeTab === 'sound') {
@@ -3997,10 +5076,14 @@
               : `Check error: ${escHtml(updateStatus.error || 'offline')}`)
           : `Installed v${escHtml(localVer)} — repo Wenslpal/antigravity-liquid-glass`;
       bodyHtml = `
-        <div class="lbg-section">Integrated Usage Monitor HUD</div>
+        <div class="lbg-section">Usage HUD, AI Mission Feed &amp; Bubble</div>
         <div class="lbg-toggles">
-          <button class="lbg-chip ${cfg.usageHud !== false ? 'active' : ''}" id="lbg-hud-en">Liquid Usage HUD</button>
-          <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Standalone UM Bar</button>
+          <button class="lbg-chip ${cfg.usageHud !== false ? 'active' : ''}" id="lbg-hud-en">Usage HUD</button>
+          <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Old UM Bar</button>
+          <button class="lbg-chip ${cfg.aiFeedEnabled !== false ? 'active' : ''}" id="lbg-hud-aifeed">AI Feed (Auto-RU)</button>
+          <button class="lbg-chip ${cfg.showAccountName !== false ? 'active' : ''}" id="lbg-hud-accname">Account on Bubble</button>
+          <button class="lbg-btn-sm" id="lbg-hud-show-ai">Show AI Feed</button>
+          <button class="lbg-btn-sm" id="lbg-hud-reset-pos">Reset Positions</button>
         </div>
         ${sliderHtml('usageWeeklyTokenBudgetM', 'Weekly Token Budget (Teams/Local)', 20, 500, 10, wkTokM, 'M')}
         ${sliderHtml('usageWeeklyCostBudget', 'Weekly Cost Budget ($)', 10, 500, 10, wkCost, '$')}
@@ -4045,13 +5128,13 @@
 
     panel.innerHTML = `
       <div class="lbg-head">
-        <span class="lbg-title">Liquid Glass Studio v8</span>
+        <span class="lbg-title">LIQUID GLASS MIAMI</span>
         <div style="display:flex;gap:4px;align-items:center;">
           ${headUpdBtn}
           <button class="lbg-btn-sm ${cfg.focusMode ? 'active-pill' : ''}" id="lbg-focus" title="Focus / Work Mode (Ctrl+Shift+H)">Focus</button>
-          <button class="lbg-btn-sm" id="lbg-reload" title="Reload UI">Reload</button>
+          <button class="lbg-btn-sm" id="lbg-reload" title="Reload UI"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
           <button class="lbg-btn-sm" id="lbg-toggle-en">${cfg.enabled ? 'ON' : 'OFF'}</button>
-          <button class="lbg-btn-sm" id="lbg-close">X</button>
+          <button class="lbg-btn-sm" id="lbg-close" title="Close"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
       </div>
 
@@ -4093,6 +5176,68 @@
       playKeySound('ui');
       void savePatch({ hideExternalUsageBar: cfg.hideExternalUsageBar === false }, true);
     });
+    panel.querySelector('#lbg-hud-aifeed')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ aiFeedEnabled: cfg.aiFeedEnabled === false }, true);
+    });
+    panel.querySelector('#lbg-hud-accname')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ showAccountName: cfg.showAccountName === false }, true);
+    });
+    panel.querySelector('#lbg-hud-show-ai')?.addEventListener('click', () => {
+      playKeySound('ui');
+      aiFeedPinned = true;
+      aiFeedDismissedRun = false;
+      updateAiFeedFromUsage(usageData || { isRunning: false });
+    });
+    panel.querySelector('#lbg-hud-reset-pos')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const fab = document.getElementById(FAB_ID);
+      const mp = document.getElementById(MINI_PLAYER_ID);
+      const af = document.getElementById(AI_FEED_ID);
+      if (fab) { fab.style.left = ''; fab.style.top = ''; fab.style.right = '22px'; fab.style.bottom = '20px'; }
+      if (mp) { mp.style.left = '268px'; mp.style.top = ''; mp.style.right = ''; mp.style.bottom = '20px'; }
+      if (af) { af.style.left = ''; af.style.top = '44px'; af.style.right = '18px'; af.style.bottom = ''; }
+      void savePatch({ fabPos: null, playerPos: null, aiFeedPos: null }, true);
+      showToast('Widget positions reset');
+    });
+    panel.querySelector('#lbg-fx-audioreact')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ audioReactive: cfg.audioReactive === false }, true);
+    });
+    panel.querySelector('#lbg-fx-chaos')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ chaosMode: cfg.chaosMode === false }, true);
+    });
+    panel.querySelector('#lbg-fx-whispers')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ mascotWhispers: cfg.mascotWhispers === false }, true);
+    });
+    panel.querySelector('#lbg-fx-ripple')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ hmReticle: cfg.hmReticle !== true }, true);
+    });
+    panel.querySelector('#lbg-fx-surprise')?.addEventListener('click', () => {
+      playKeySound('ui');
+      triggerChaosEvent(true);
+    });
+    panel.querySelector('#lbg-ost-shuf')?.addEventListener('click', () => ostToggleShuffle());
+    panel.querySelector('#lbg-ost-mini')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ miniPlayerEnabled: cfg.miniPlayerEnabled === false }, true);
+    });
+    panel.querySelector('#lbg-ost-pin-mp')?.addEventListener('click', () => {
+      playKeySound('ui');
+      miniPlayerPinned = !miniPlayerPinned;
+      renderMiniPlayer();
+      renderStudio();
+    });
+    panel.querySelector('#lbg-ost-autoproj')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ autoProjectProfile: !cfg.autoProjectProfile }, true);
+    });
+    panel.querySelector('#lbg-preset-export')?.addEventListener('click', () => exportPresetJson());
+    panel.querySelector('#lbg-preset-import')?.addEventListener('click', () => importPresetJson());
     panel.querySelector('#lbg-upd-check')?.addEventListener('click', () => { void runCheckUpdate(true); });
     panel.querySelector('#lbg-upd-apply')?.addEventListener('click', () => { void runAutoUpdate(false); });
     panel.querySelector('#lbg-upd-force')?.addEventListener('click', () => { void runAutoUpdate(true); });
@@ -4318,12 +5463,21 @@
       return;
     }
 
+    if (e.ctrlKey && e.altKey && !e.shiftKey && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+      e.preventDefault();
+      loadProfileSlot(Number(e.code.slice(-1)));
+      return;
+    }
+
     if (e.ctrlKey && e.shiftKey && (e.code === 'KeyB' || e.key.toLowerCase() === 'b' || e.key.toLowerCase() === 'и')) {
       e.preventDefault();
       ensureStudioUi();
       studioOpen = !studioOpen;
       const st = document.getElementById(STUDIO_ID);
-      if (st) st.classList.toggle('open', studioOpen);
+      if (st) {
+        positionStudioNearFab();
+        st.classList.toggle('open', studioOpen);
+      }
       if (studioOpen) renderStudio();
       return;
     }
@@ -4396,12 +5550,14 @@
 
   window.addEventListener('mousedown', (e) => {
     addFluidSplash(e.clientX, e.clientY, 0, 0, 1.35);
-    if (e.target instanceof HTMLElement && !e.target.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover')) {
+    if (e.target instanceof HTMLElement && !e.target.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed')) {
       spawnClickReticle(e.clientX, e.clientY);
       const sidebarItem = e.target.closest('[data-ag-lbg-item]');
       const newConvBtn = e.target.closest('button');
       if (sidebarItem) {
-        triggerVhsSwitch((sidebarItem.textContent || '').trim());
+        const title = (sidebarItem.textContent || '').trim();
+        triggerVhsSwitch(title);
+        checkAutoProjectProfile(title);
       } else if (newConvBtn && /new conversation/i.test(newConvBtn.textContent || '')) {
         triggerVhsSwitch('NEW SCENE');
       }
@@ -4419,10 +5575,30 @@
 
   window.addEventListener('resize', () => {
     resizeFluidCanvas();
-    scheduleScan(200);
+    const cfg = currentState && currentState.config;
+    if (cfg && cfg.fabPos) applySavedPos(document.getElementById(FAB_ID), cfg.fabPos);
+    if (cfg && cfg.playerPos) applySavedPos(document.getElementById(MINI_PLAYER_ID), cfg.playerPos);
+    if (cfg && cfg.aiFeedPos) applySavedPos(document.getElementById(AI_FEED_ID), cfg.aiFeedPos);
+    scheduleScan(160);
   });
 
-  window.addEventListener('scroll', () => scheduleScan(240), { passive: true, capture: true });
+  // Instant 1-rAF scroll handler so scrolled sidebar/chat cards style on the VERY next frame (zero pop-in delay!)
+  window.addEventListener('scroll', () => {
+    if (fastScrollRaf) return;
+    fastScrollRaf = requestAnimationFrame(() => {
+      fastScrollRaf = 0;
+      try {
+        scanSidebarSections();
+        scanChatTypography();
+      } catch {}
+    });
+  }, { passive: true, capture: true });
+
+  // Zero idle CPU/GPU when Antigravity is minimized or hidden
+  document.addEventListener('visibilitychange', () => {
+    document.documentElement.classList.toggle('ag-lbg-paused', document.hidden);
+    if (!document.hidden && ostPlaying) startAudioVisualizer();
+  });
 
   let popoverRaf = 0;
   function schedulePopovers() {
@@ -4441,13 +5617,13 @@
 
     for (const m of mutations) {
       const tgt = m.target;
-      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
+      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
         continue;
       }
       relevant = true;
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
+        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -4488,6 +5664,8 @@
     ensureStudioUi();
     ensureHotlineOverlays();
     ensureUsageHudUi();
+    ensureMiniPlayer();
+    ensureAiFeed();
     preloadGameSfx();
     const state = await api.getState();
     applyState(state, true);
@@ -4500,9 +5678,10 @@
       });
     }
     startUsagePolling();
+    scheduleNextChaos();
     observer.observe(document.body, { childList: true, subtree: true });
-    setTimeout(scheduleScan, 500);
-    setTimeout(scheduleScan, 1600);
+    setTimeout(scheduleScan, 300);
+    setTimeout(scheduleScan, 1200);
   }
 
   void boot();
