@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "studio": {
+      "command": "python",
+      "args": ["${PLUGIN_ROOT}/server/liquid_bg_mcp.py"]
+    }
+  }
+}

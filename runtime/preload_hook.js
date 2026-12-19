@@ -1,0 +1,49 @@
+
+/* __AG_LIQUID_BG_PRELOAD_START__ */
+try {
+  const __lbgElectron = require('electron');
+  if (__lbgElectron && __lbgElectron.contextBridge && __lbgElectron.ipcRenderer) {
+    try {
+      __lbgElectron.contextBridge.exposeInMainWorld('__agLiquidBg', {
+        getState: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:get-state'),
+        saveConfig: (patch) => __lbgElectron.ipcRenderer.invoke('liquid-bg:save-config', patch),
+        pickMedia: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:pick-media'),
+        importMediaBytes: (payload) => __lbgElectron.ipcRenderer.invoke('liquid-bg:import-media-bytes', payload),
+        deleteMedia: (filename) => __lbgElectron.ipcRenderer.invoke('liquid-bg:delete-media', filename),
+        onStateChanged: (callback) => {
+          if (typeof callback !== 'function') return () => {};
+          const handler = (_ev, payload) => {
+            try { callback(payload); } catch {}
+          };
+          __lbgElectron.ipcRenderer.on('liquid-bg:state-changed', handler);
+          return () => {
+            try { __lbgElectron.ipcRenderer.removeListener('liquid-bg:state-changed', handler); } catch {}
+          };
+        },
+      });
+    } catch {}
+  }
+
+  const __lbgInjectClient = async () => {
+    try {
+      if (!__lbgElectron || !__lbgElectron.webFrame || typeof __lbgElectron.webFrame.executeJavaScript !== 'function') return;
+      const code = await __lbgElectron.ipcRenderer.invoke('liquid-bg:load-client');
+      if (typeof code === 'string' && code.length > 0) {
+        void __lbgElectron.webFrame.executeJavaScript(code);
+      }
+    } catch (err) {
+      console.error('[LiquidBG] preload inject error:', err);
+    }
+  };
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', () => { void __lbgInjectClient(); }, { once: true });
+    } else {
+      void __lbgInjectClient();
+    }
+  }
+} catch (err) {
+  console.error('[LiquidBG] preload bootstrap error:', err);
+}
+/* __AG_LIQUID_BG_PRELOAD_END__ */
