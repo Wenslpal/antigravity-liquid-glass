@@ -9,7 +9,9 @@
     const path = require('path');
     const os = require('os');
     const http = require('http');
+    const https = require('https');
     const crypto = require('crypto');
+    const childProcess = require('child_process');
     const electron = require('electron');
     const { app, ipcMain, BrowserWindow, dialog, session } = electron;
 
@@ -17,28 +19,52 @@
     const DATA_DIR = path.join(PLUGIN_ROOT, 'data');
     const MEDIA_DIR = path.join(DATA_DIR, 'media');
     const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
+    const UPDATE_STATE_PATH = path.join(DATA_DIR, 'update_state.json');
+    const HM_PACK_PATH = path.join(DATA_DIR, 'hm_pack', 'hm_pack.json');
+    const PLUGIN_JSON_PATH = path.join(PLUGIN_ROOT, 'plugin.json');
     const CLIENT_PATH = path.join(PLUGIN_ROOT, 'runtime', 'client.js');
+
+    const UM_DATA_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'usage-monitor', 'panel', 'data');
+    const UM_SNAPSHOT_PATH = path.join(UM_DATA_DIR, 'cli-status-snapshot.json');
+    const UM_SETTINGS_PATH = path.join(UM_DATA_DIR, 'settings.json');
+
+    const GITHUB_OWNER = 'Wenslpal';
+    const GITHUB_REPO = 'antigravity-liquid-glass';
+    const GITHUB_BRANCH = 'main';
+    const UPDATE_FILES = [
+      'plugin.json',
+      'mcp_config.json',
+      'assets/logo.svg',
+      'runtime/main_hook.js',
+      'runtime/preload_hook.js',
+      'runtime/client.js',
+      'server/liquid_bg_mcp.py',
+      'ui/panel.html',
+      'scripts/patch_asar.py',
+      'scripts/reapply.ps1',
+      'scripts/rollback.ps1',
+    ];
 
     const DEFAULT_CONFIG = {
       enabled: true,
-      mode: 'liquid',          // 'liquid' | 'media' | 'hybrid'
-      preset: 'aurora-glass',  // 'aurora-glass' | 'obsidian-prism' | 'ocean-silk' | 'sunset-vapor' | 'emerald-mist'
-      mediaFile: '',           // filename inside data/media/
-      mediaType: 'none',       // 'none' | 'image' | 'gif' | 'video'
-      mediaBlur: 18,           // px blur on photo/gif/video
-      mediaOpacity: 0.72,      // 0..1
-      mediaScale: 1.06,        // 1.0..1.25
-      mediaBrightness: 0.85,   // 0.2..1.5
-      mediaSaturation: 1.25,   // 0.5..2.2
-      glassBlur: 16,           // px backdrop-filter blur on UI surfaces
-      glassSaturation: 1.45,   // backdrop-filter saturate
-      surfaceOpacity: 0.58,    // 0.15..0.95 opacity of main app panels
-      scrimOpacity: 0.28,      // 0..0.85 dark scrim for text contrast
-      iridescence: 0.55,       // 0..1 dynamic liquid-glass glow intensity
-      animSpeed: 1.0,          // 0.2..3.0 animation speed multiplier
+      mode: 'liquid',
+      preset: 'aurora-glass',
+      mediaFile: '',
+      mediaType: 'none',
+      mediaBlur: 18,
+      mediaOpacity: 0.72,
+      mediaScale: 1.06,
+      mediaBrightness: 0.85,
+      mediaSaturation: 1.25,
+      glassBlur: 16,
+      glassSaturation: 1.45,
+      surfaceOpacity: 0.58,
+      scrimOpacity: 0.28,
+      iridescence: 0.55,
+      animSpeed: 1.0,
       videoMuted: true,
       videoSpeed: 1.0,
-      showFab: true,           // show subtle floating studio pill
+      showFab: true,
       chatFontSize: 16,
       textStyle: 'hotline',
       hotlineSway: true,
@@ -49,10 +75,26 @@
       trailIntensity: 0.52,
       trailSize: 95,
       trailDecay: 0.048,
-      soundPack: 'thock',
-      soundVolume: 0.35,
+      soundPack: 'hm1',
+      soundVolume: 0.22,
       dynamicAudio: true,
       uiSounds: true,
+      hmMask: 'richard',
+      hmCombo: true,
+      hmVhs: true,
+      hmStageClear: true,
+      hmBpmPulse: true,
+      hmReticle: true,
+      hmShake: true,
+      hmScanlines: false,
+      ostVolume: 0.25,
+      ostLastTrack: '',
+      focusMode: false,
+      usageHud: true,
+      hideExternalUsageBar: true,
+      usageWeeklyTokenBudget: 150000000,
+      usageWeeklyCostBudget: 100,
+      autoCheckUpdates: true,
       updatedAt: 0,
     };
 
@@ -86,16 +128,45 @@
       return 'none';
     }
 
+    function readJsonFile(filePath, fallback = null) {
+      try {
+        if (!fs.existsSync(filePath)) return fallback;
+        return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      } catch {
+        return fallback;
+      }
+    }
+
+    function writeFileAtomic(targetPath, content) {
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      const tmp = `${targetPath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, content, 'utf8');
+      fs.renameSync(tmp, targetPath);
+    }
+
+    function sha256File(filePath) {
+      try {
+        if (!fs.existsSync(filePath)) return '';
+        return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+      } catch {
+        return '';
+      }
+    }
+
+    function getLocalVersion() {
+      const manifest = readJsonFile(PLUGIN_JSON_PATH, {});
+      return String((manifest && manifest.version) || '1.8.0');
+    }
+
     function readConfigSafe() {
       ensureDirs();
       try {
         if (!fs.existsSync(CONFIG_PATH)) {
           const initial = { ...DEFAULT_CONFIG, updatedAt: Date.now() };
-          fs.writeFileSync(CONFIG_PATH, JSON.stringify(initial, null, 2), 'utf8');
+          writeFileAtomic(CONFIG_PATH, JSON.stringify(initial, null, 2));
           return initial;
         }
-        const raw = fs.readFileSync(CONFIG_PATH, 'utf8');
-        const parsed = JSON.parse(raw);
+        const parsed = readJsonFile(CONFIG_PATH, null);
         return { ...DEFAULT_CONFIG, ...(parsed && typeof parsed === 'object' ? parsed : {}) };
       } catch {
         return { ...DEFAULT_CONFIG };
@@ -112,9 +183,7 @@
       } else {
         next.mediaType = 'none';
       }
-      const tmp = CONFIG_PATH + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf8');
-      fs.renameSync(tmp, CONFIG_PATH);
+      writeFileAtomic(CONFIG_PATH, JSON.stringify(next, null, 2));
       return next;
     }
 
@@ -122,10 +191,7 @@
       ensureDirs();
       try {
         return fs.readdirSync(MEDIA_DIR)
-          .filter((name) => {
-            const ext = path.extname(name).toLowerCase();
-            return Boolean(MIME_MAP[ext]);
-          })
+          .filter((name) => Boolean(MIME_MAP[path.extname(name).toLowerCase()]))
           .map((name) => {
             const full = path.join(MEDIA_DIR, name);
             let size = 0;
@@ -154,6 +220,428 @@
       return base.length > 0 ? base : `media_${Date.now()}.png`;
     }
 
+    // --- Integrated Usage Monitor Telemetry Collector ---
+    let cachedUmPort = 0;
+    let lastPortScanMs = 0;
+    let cachedUsagePayload = null;
+    let lastUsageFetchMs = 0;
+
+    function httpGetJsonLocal(port, reqPath, timeoutMs = 1800) {
+      return new Promise((resolve) => {
+        if (!port) { resolve(null); return; }
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port,
+          path: reqPath,
+          method: 'GET',
+          timeout: timeoutMs,
+        }, (res) => {
+          if (res.statusCode !== 200) {
+            res.resume();
+            resolve(null);
+            return;
+          }
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            } catch {
+              resolve(null);
+            }
+          });
+        });
+        req.on('timeout', () => { try { req.destroy(); } catch {} resolve(null); });
+        req.on('error', () => resolve(null));
+        req.end();
+      });
+    }
+
+    function discoverUsageMonitorPorts() {
+      const ports = [];
+      try {
+        const logPath = path.join(app.getPath('userData'), 'logs', 'language_server.log');
+        if (fs.existsSync(logPath)) {
+          const stat = fs.statSync(logPath);
+          const readLen = Math.min(stat.size, 256 * 1024);
+          const fd = fs.openSync(logPath, 'r');
+          const buf = Buffer.alloc(readLen);
+          fs.readSync(fd, buf, 0, readLen, Math.max(0, stat.size - readLen));
+          fs.closeSync(fd);
+          const tail = buf.toString('utf8');
+          const re = /Sidecar usage-monitor\/panel gateway listening on 127\.0\.0\.1:(\d+), proxying to loopback port (\d+)/g;
+          let m;
+          let lastGw = 0;
+          let lastLoop = 0;
+          while ((m = re.exec(tail)) !== null) {
+            lastGw = parseInt(m[1], 10);
+            lastLoop = parseInt(m[2], 10);
+          }
+          if (lastLoop > 0) ports.push(lastLoop);
+          if (lastGw > 0 && lastGw !== lastLoop) ports.push(lastGw);
+        }
+      } catch {}
+      return ports;
+    }
+
+    function buildNormalizedUsage(rawTel, snap, umSettings, cfg) {
+      const weeklyTokenBudget = Number(cfg.usageWeeklyTokenBudget || (umSettings && umSettings.weeklyTokenBudget) || 150000000);
+      const weeklyCostBudget = Number(cfg.usageWeeklyCostBudget || (umSettings && umSettings.weeklyCostBudget) || 100);
+      const quotaDisplayMode = (umSettings && umSettings.quotaDisplayMode) || 'used';
+
+      const quotasRoot = (rawTel && rawTel.quotas) || (snap && snap.quotas) || {};
+      const pool = quotasRoot.activePool || (Array.isArray(quotasRoot.pools) && quotasRoot.pools[0]) || {};
+      const cycle5h = pool.cycle5h || { calls: 0, tokens: 0, costUsd: 0 };
+      const cycleWeekly = pool.cycleWeekly || { calls: 0, tokens: 0, costUsd: 0 };
+
+      const hasOfficial5h = Boolean(pool.has5h && (pool.usedPct != null || pool.remainingPct != null));
+      const hasOfficialWeekly = Boolean(pool.hasWeekly && (pool.weeklyUsedPct != null || pool.weeklyRemainingPct != null));
+
+      const official5hPct = hasOfficial5h
+        ? (quotaDisplayMode === 'remaining' ? Number(pool.remainingPct) : Number(pool.usedPct != null ? pool.usedPct : (100 - Number(pool.remainingPct))))
+        : null;
+      const officialWeeklyPct = hasOfficialWeekly
+        ? (quotaDisplayMode === 'remaining' ? Number(pool.weeklyRemainingPct) : Number(pool.weeklyUsedPct != null ? pool.weeklyUsedPct : (100 - Number(pool.weeklyRemainingPct))))
+        : null;
+
+      const localWeeklyTokenPct = weeklyTokenBudget > 0 ? Math.min(999, (Number(cycleWeekly.tokens || 0) / weeklyTokenBudget) * 100) : 0;
+      const localWeeklyCostPct = weeklyCostBudget > 0 ? Math.min(999, (Number(cycleWeekly.costUsd || 0) / weeklyCostBudget) * 100) : 0;
+
+      const ac = (rawTel && rawTel.activeConversation) || null;
+      const runningList = Array.isArray(rawTel && rawTel.runningConversations) ? rawTel.runningConversations : [];
+      const activeCount = rawTel ? runningList.length : Number((snap && snap.runningCount) || 0);
+      const subCount = rawTel
+        ? runningList.reduce((acc, c) => acc + Number((c && c.subagentCount) || 0), 0)
+        : Number((snap && snap.runningSubCount) || 0);
+      const hasWaiting = rawTel
+        ? runningList.some((c) => Boolean(c && c.mainActivity && c.mainActivity.waitingApproval))
+        : Boolean(snap && snap.hasWaiting);
+
+      const tps = ac ? (ac.latestTokPerSec ?? ac.lastKnownTokPerSec ?? null) : null;
+      const avgTps = ac ? (ac.avgTokPerSec ?? null) : null;
+      const ttft = ac ? (ac.latestTtftSec ?? ac.lastKnownTtftSec ?? null) : null;
+      const stepCost = ac ? (ac.latestStepCostUsd ?? null) : null;
+      const sessionCost = ac ? (ac.sessionCostUsd ?? null) : null;
+      const cacheHitPct = ac ? (ac.sessionCacheHitPct ?? ac.latestCacheHitPct ?? null) : null;
+
+      const ctx = (ac && ac.context) || null;
+      const account = (rawTel && rawTel.account) || null;
+      const consumption = (rawTel && rawTel.consumption) || null;
+
+      return {
+        ok: true,
+        source: rawTel ? 'sidecar' : (snap ? 'snapshot' : 'offline'),
+        ts: Date.now(),
+        activeCount,
+        subCount,
+        hasWaiting,
+        activeTitle: (ac && ac.title) || '',
+        activeModel: (ac && (ac.activeModelLabel || ac.activeModelShort)) || '',
+        livePhase: (ac && ac.liveActivity && ac.liveActivity.phase) || '',
+        tps: tps != null ? Number(tps) : null,
+        avgTps: avgTps != null ? Number(avgTps) : null,
+        ttft: ttft != null ? Number(ttft) : null,
+        stepCost: stepCost != null ? Number(stepCost) : null,
+        sessionCost: sessionCost != null ? Number(sessionCost) : null,
+        cacheHitPct: cacheHitPct != null ? Number(cacheHitPct) : null,
+        context: ctx ? {
+          usedPct: Number(ctx.usedPct || 0),
+          totalTokens: Number(ctx.totalTokens || 0),
+          limitTokens: Number(ctx.limitTokens || 0),
+          messagesTokens: Number(ctx.messagesTokens || 0),
+          toolResultsTokens: Number(ctx.toolResultsTokens || 0),
+          systemToolsTokens: Number(ctx.systemToolsTokens || 0),
+          mcpToolsTokens: Number(ctx.mcpToolsTokens || 0),
+          skillsTokens: Number(ctx.skillsTokens || 0),
+        } : null,
+        quotas: {
+          poolLabel: pool.poolLabel || 'Gemini',
+          displayMode: quotaDisplayMode,
+          hasOfficial5h,
+          hasOfficialWeekly,
+          official5hPct,
+          officialWeeklyPct,
+          reset5h: pool.resetTime || null,
+          resetWeekly: pool.weeklyResetTime || null,
+          cycle5h: {
+            calls: Number(cycle5h.calls || 0),
+            tokens: Number(cycle5h.tokens || 0),
+            costUsd: Number(cycle5h.costUsd || 0),
+          },
+          cycleWeekly: {
+            calls: Number(cycleWeekly.calls || 0),
+            tokens: Number(cycleWeekly.tokens || 0),
+            costUsd: Number(cycleWeekly.costUsd || 0),
+          },
+          weeklyTokenBudget,
+          weeklyCostBudget,
+          localWeeklyTokenPct,
+          localWeeklyCostPct,
+          note: (!hasOfficial5h && !hasOfficialWeekly)
+            ? 'Google Teams Premium hides official 5h/Wk % — showing local tracked budget'
+            : '',
+        },
+        account: account ? {
+          tierName: account.tierName || '',
+          planName: account.planName || '',
+          totalConversations: Number(account.totalConversations || 0),
+        } : null,
+        consumption: consumption && consumption.account ? {
+          accountCostUsd: Number(consumption.account.costUsd || 0),
+          accountSavedUsd: Number(consumption.account.savedCostUsd || 0),
+          accountTokens: Number(consumption.account.totalTokens || 0),
+        } : null,
+      };
+    }
+
+    async function collectUsageTelemetry() {
+      const now = Date.now();
+      if (cachedUsagePayload && now - lastUsageFetchMs < 1500) {
+        return cachedUsagePayload;
+      }
+      const cfg = readConfigSafe();
+      const umSettings = readJsonFile(UM_SETTINGS_PATH, {});
+      const snap = readJsonFile(UM_SNAPSHOT_PATH, null);
+
+      let rawTel = null;
+      if (cachedUmPort) {
+        rawTel = await httpGetJsonLocal(cachedUmPort, '/api/telemetry', 1600);
+        if (!rawTel) cachedUmPort = 0;
+      }
+      if (!rawTel && now - lastPortScanMs > 5000) {
+        lastPortScanMs = now;
+        const candidates = discoverUsageMonitorPorts();
+        for (const p of candidates) {
+          const probe = await httpGetJsonLocal(p, '/api/telemetry', 1600);
+          if (probe && probe.quotas) {
+            cachedUmPort = p;
+            rawTel = probe;
+            break;
+          }
+        }
+      }
+
+      cachedUsagePayload = buildNormalizedUsage(rawTel, snap, umSettings, cfg);
+      lastUsageFetchMs = now;
+      return cachedUsagePayload;
+    }
+
+    // --- 1-Click GitHub Auto-Updater (Wenslpal/antigravity-liquid-glass) ---
+    let lastUpdateStatus = null;
+
+    function httpsGetBuffer(url, redirects = 3) {
+      return new Promise((resolve, reject) => {
+        const req = https.get(url, {
+          headers: {
+            'User-Agent': `antigravity-liquid-glass/${getLocalVersion()}`,
+            'Accept': 'application/vnd.github+json, */*',
+            'Cache-Control': 'no-cache',
+          },
+          timeout: 12000,
+        }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects > 0) {
+            res.resume();
+            httpsGetBuffer(res.headers.location, redirects - 1).then(resolve, reject);
+            return;
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            reject(new Error(`HTTP ${res.statusCode} for ${url}`));
+            return;
+          }
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(Buffer.concat(chunks)));
+        });
+        req.on('timeout', () => { try { req.destroy(); } catch {} reject(new Error(`Timeout: ${url}`)); });
+        req.on('error', reject);
+      });
+    }
+
+    function compareSemver(a, b) {
+      const pa = String(a || '0.0.0').replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0);
+      const pb = String(b || '0.0.0').replace(/^v/, '').split('.').map((x) => parseInt(x, 10) || 0);
+      for (let i = 0; i < 3; i++) {
+        const diff = (pa[i] || 0) - (pb[i] || 0);
+        if (diff !== 0) return diff > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+
+    function broadcastUpdateStatus(status) {
+      lastUpdateStatus = status;
+      try {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+            win.webContents.send('liquid-bg:update-status', status);
+          }
+        }
+      } catch {}
+    }
+
+    async function checkForUpdates() {
+      const localVersion = getLocalVersion();
+      const state = readJsonFile(UPDATE_STATE_PATH, {}) || {};
+      const localSha = String(state.commitSha || '');
+      try {
+        const commitRaw = await httpsGetBuffer(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/commits/${GITHUB_BRANCH}`);
+        const commitObj = JSON.parse(commitRaw.toString('utf8'));
+        const remoteSha = String(commitObj.sha || '');
+        const commitMsg = String((commitObj.commit && commitObj.commit.message) || '').split('\n')[0].slice(0, 120);
+        const commitDate = String((commitObj.commit && commitObj.commit.committer && commitObj.commit.committer.date) || '');
+
+        const remoteManifestRaw = await httpsGetBuffer(`https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${remoteSha || GITHUB_BRANCH}/plugin.json`);
+        const remoteManifest = JSON.parse(remoteManifestRaw.toString('utf8'));
+        const remoteVersion = String(remoteManifest.version || localVersion);
+
+        const verCmp = compareSemver(remoteVersion, localVersion);
+        const updateAvailable = verCmp > 0 || (Boolean(localSha) && Boolean(remoteSha) && remoteSha !== localSha && verCmp >= 0);
+
+        const status = {
+          ok: true,
+          localVersion,
+          remoteVersion,
+          localSha: localSha.slice(0, 7),
+          remoteSha,
+          remoteShortSha: remoteSha.slice(0, 7),
+          commitMsg,
+          commitDate,
+          updateAvailable,
+          checkedAt: Date.now(),
+          repoUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`,
+        };
+        broadcastUpdateStatus(status);
+        return status;
+      } catch (err) {
+        const status = {
+          ok: false,
+          localVersion,
+          remoteVersion: localVersion,
+          updateAvailable: false,
+          error: String(err && err.message ? err.message : err),
+          checkedAt: Date.now(),
+          repoUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}`,
+        };
+        broadcastUpdateStatus(status);
+        return status;
+      }
+    }
+
+    async function applyGithubUpdate(opts = {}) {
+      try {
+        const check = await checkForUpdates();
+        if (!check.ok || !check.remoteSha) {
+          return { ok: false, error: check.error || 'Could not reach GitHub repository' };
+        }
+        if (!check.updateAvailable && !(opts && opts.force)) {
+          return { ok: true, alreadyUpToDate: true, version: check.localVersion };
+        }
+
+        const ref = check.remoteSha;
+        const downloaded = new Map();
+        for (const rel of UPDATE_FILES) {
+          const url = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/${ref}/${rel}`;
+          const buf = await httpsGetBuffer(url);
+          downloaded.set(rel, buf);
+        }
+
+        // Validate critical files before touching disk
+        const manifestText = downloaded.get('plugin.json').toString('utf8');
+        const parsedManifest = JSON.parse(manifestText);
+        if (!parsedManifest || !parsedManifest.version) {
+          throw new Error('Downloaded plugin.json is invalid');
+        }
+        const clientRaw = downloaded.get('runtime/client.js').toString('utf8');
+        const mainRaw = downloaded.get('runtime/main_hook.js').toString('utf8');
+        if (clientRaw.length < 1000 || !mainRaw.includes('__AG_LIQUID_BG_MAIN_START__')) {
+          throw new Error('Downloaded runtime files failed integrity check');
+        }
+
+        // Snapshot pre-update ASAR hook hashes
+        const prevMainHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'main_hook.js'));
+        const prevPreloadHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'preload_hook.js'));
+
+        // Re-attach local extracted Hotline Miami asset pack if present on disk
+        let finalClientText = clientRaw;
+        if (fs.existsSync(HM_PACK_PATH)) {
+          try {
+            const hmPackRaw = fs.readFileSync(HM_PACK_PATH, 'utf8').trim();
+            if (hmPackRaw.startsWith('{') && !finalClientText.includes('window.__AG_HM_PACK__ =')) {
+              finalClientText = `/* __LOCAL_HM_ASSETS_START__ */\nwindow.__AG_HM_PACK__ = ${hmPackRaw};\n/* __LOCAL_HM_ASSETS_END__ */\n` + finalClientText;
+            }
+          } catch {}
+        }
+
+        // Write all files atomically (never touches data/ or backups/)
+        for (const [rel, buf] of downloaded.entries()) {
+          const dest = path.join(PLUGIN_ROOT, rel);
+          if (rel === 'runtime/client.js') {
+            writeFileAtomic(dest, finalClientText);
+          } else {
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            const tmp = `${dest}.${process.pid}.tmp`;
+            fs.writeFileSync(tmp, buf);
+            fs.renameSync(tmp, dest);
+          }
+        }
+
+        const nextMainHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'main_hook.js'));
+        const nextPreloadHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'preload_hook.js'));
+        const needsAsarPatch = (prevMainHash !== nextMainHash) || (prevPreloadHash !== nextPreloadHash);
+
+        writeFileAtomic(UPDATE_STATE_PATH, JSON.stringify({
+          version: String(parsedManifest.version),
+          commitSha: ref,
+          updatedAt: Date.now(),
+          lastCheckedAt: Date.now(),
+        }, null, 2));
+
+        const updatedStatus = {
+          ...check,
+          localVersion: String(parsedManifest.version),
+          localSha: ref.slice(0, 7),
+          updateAvailable: false,
+          needsAsarPatch,
+          justUpdated: true,
+        };
+        broadcastUpdateStatus(updatedStatus);
+
+        return {
+          ok: true,
+          version: String(parsedManifest.version),
+          commitSha: ref.slice(0, 7),
+          needsAsarPatch,
+        };
+      } catch (err) {
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    function launchDetachedRepatch() {
+      try {
+        const script = path.join(PLUGIN_ROOT, 'scripts', 'reapply.ps1');
+        if (!fs.existsSync(script)) {
+          return { ok: false, error: 'scripts/reapply.ps1 not found' };
+        }
+        const child = childProcess.spawn('powershell.exe', [
+          '-NoProfile',
+          '-ExecutionPolicy', 'Bypass',
+          '-WindowStyle', 'Hidden',
+          '-File', script,
+          '-Delay',
+        ], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        child.unref();
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    // --- Local Loopback Media Server ---
     const mediaToken = crypto.randomBytes(18).toString('hex');
     let mediaServerPort = 0;
 
@@ -245,15 +733,19 @@
     function buildStatePayload() {
       const config = readConfigSafe();
       const mediaList = listMediaFiles();
-      const activeUrl = config.mediaFile && mediaServerPort
-        ? `http://127.0.0.1:${mediaServerPort}/media/${mediaToken}/${encodeURIComponent(config.mediaFile)}?t=${config.updatedAt || 1}`
+      const mediaBaseUrl = mediaServerPort ? `http://127.0.0.1:${mediaServerPort}/media/${mediaToken}/` : '';
+      const activeUrl = config.mediaFile && mediaBaseUrl
+        ? `${mediaBaseUrl}${encodeURIComponent(config.mediaFile)}?t=${config.updatedAt || 1}`
         : '';
       return {
         config,
+        version: getLocalVersion(),
         mediaUrl: activeUrl,
+        mediaBaseUrl,
         mediaList,
         serverPort: mediaServerPort,
         pluginRoot: PLUGIN_ROOT,
+        updateStatus: lastUpdateStatus,
       };
     }
 
@@ -315,6 +807,11 @@
         broadcastState();
         return buildStatePayload();
       });
+
+      ipcMain.handle('liquid-bg:get-usage', () => collectUsageTelemetry());
+      ipcMain.handle('liquid-bg:check-update', () => checkForUpdates());
+      ipcMain.handle('liquid-bg:apply-update', (_ev, opts) => applyGithubUpdate(opts));
+      ipcMain.handle('liquid-bg:relaunch-and-patch', () => launchDetachedRepatch());
 
       ipcMain.handle('liquid-bg:pick-media', async (ev) => {
         try {
@@ -426,6 +923,16 @@
         });
       } catch {}
       setInterval(syncFromDisk, 1200);
+
+      // Background GitHub update check (non-blocking)
+      setTimeout(() => {
+        const cfg = readConfigSafe();
+        if (cfg.autoCheckUpdates !== false) void checkForUpdates();
+      }, 15000);
+      setInterval(() => {
+        const cfg = readConfigSafe();
+        if (cfg.autoCheckUpdates !== false) void checkForUpdates();
+      }, 4 * 60 * 60 * 1000);
     });
   } catch (err) {
     console.error('[LiquidBG Main] init error:', err);

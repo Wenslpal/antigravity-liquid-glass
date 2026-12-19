@@ -1,6 +1,14 @@
+param(
+    [switch]$Delay
+)
+
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $patcher = Join-Path $scriptDir 'patch_asar.py'
+
+if ($Delay) {
+    Start-Sleep -Milliseconds 900
+}
 
 Write-Host '[LiquidBG] Checking running Antigravity processes...' -ForegroundColor Cyan
 $procs = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue

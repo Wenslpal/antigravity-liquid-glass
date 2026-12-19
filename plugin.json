@@ -1,8 +1,8 @@
 {
   "name": "liquid-bg",
   "displayName": "Liquid Glass BG",
-  "description": "Dynamic liquid-glass iridescent blur, photo/GIF/video wallpaper studio, adaptive stereo sounds, and Hotline Miami FX for Antigravity.",
-  "version": "1.5.0",
+  "description": "Dynamic liquid-glass iridescent blur, photo/GIF/video wallpaper studio, adaptive stereo sounds, Hotline Miami FX, integrated Usage HUD, and 1-click GitHub auto-updater for Antigravity.",
+  "version": "1.8.0",
   "author": {
     "name": "Wenslpal",
     "url": "https://github.com/Wenslpal"

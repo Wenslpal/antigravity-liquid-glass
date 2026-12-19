@@ -10,6 +10,10 @@ try {
         pickMedia: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:pick-media'),
         importMediaBytes: (payload) => __lbgElectron.ipcRenderer.invoke('liquid-bg:import-media-bytes', payload),
         deleteMedia: (filename) => __lbgElectron.ipcRenderer.invoke('liquid-bg:delete-media', filename),
+        getUsage: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:get-usage'),
+        checkUpdate: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:check-update'),
+        applyUpdate: (opts) => __lbgElectron.ipcRenderer.invoke('liquid-bg:apply-update', opts),
+        relaunchAndPatch: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:relaunch-and-patch'),
         onStateChanged: (callback) => {
           if (typeof callback !== 'function') return () => {};
           const handler = (_ev, payload) => {
@@ -18,6 +22,16 @@ try {
           __lbgElectron.ipcRenderer.on('liquid-bg:state-changed', handler);
           return () => {
             try { __lbgElectron.ipcRenderer.removeListener('liquid-bg:state-changed', handler); } catch {}
+          };
+        },
+        onUpdateStatus: (callback) => {
+          if (typeof callback !== 'function') return () => {};
+          const handler = (_ev, payload) => {
+            try { callback(payload); } catch {}
+          };
+          __lbgElectron.ipcRenderer.on('liquid-bg:update-status', handler);
+          return () => {
+            try { __lbgElectron.ipcRenderer.removeListener('liquid-bg:update-status', handler); } catch {}
           };
         },
       });

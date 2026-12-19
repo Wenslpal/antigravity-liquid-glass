@@ -357,6 +357,16 @@
   const STUDIO_ID = 'ag-liquid-bg-studio';
   const FX_LAYER_ID = 'ag-liquid-bg-fx';
   const FLUID_CANVAS_ID = 'ag-lbg-fluid-canvas';
+  const USAGE_HUD_ID = 'ag-lbg-usage-hud';
+  const USAGE_POP_ID = 'ag-lbg-usage-popover';
+
+  // Usage Monitor HUD + GitHub Auto-Updater state (v8)
+  let usageData = null;
+  let usagePollTimer = null;
+  let usageHoverOpen = false;
+  let usageHoverCloseTimer = null;
+  let updateStatus = null;
+  let updateBusy = false;
 
   // --- Adaptive Stereo Web Audio Synthesizer ---
   function getAudioCtx() {
@@ -1280,7 +1290,9 @@
 
   function resolveOstUrl(filename) {
     if (!currentState || !filename) return '';
-    // Derive base URL from mediaUrl or mediaList (reuses running main_hook 127.0.0.1 server)
+    if (currentState.mediaBaseUrl) {
+      return `${currentState.mediaBaseUrl}${encodeURIComponent(filename)}`;
+    }
     const sampleUrl = currentState.mediaUrl || (currentState.mediaList && currentState.mediaList[0] && currentState.mediaList[0].url) || '';
     const m = sampleUrl.match(/^(http:\/\/127\.0\.0\.1:\d+\/media\/[^/]+\/)/);
     if (m) return `${m[1]}${encodeURIComponent(filename)}`;
@@ -1321,13 +1333,14 @@
 
   function applyOstAudioParams() {
     const vol = Math.max(0, Math.min(1, Number((currentState && currentState.config && currentState.config.ostVolume) ?? 0.25)));
-    if (ostGainNode) {
-      ostGainNode.gain.setTargetAtTime(vol, getAudioCtx().currentTime, 0.04);
+    const ctx = getAudioCtx();
+    if (ostGainNode && ctx) {
+      ostGainNode.gain.setTargetAtTime(vol, ctx.currentTime, 0.04);
     } else if (ostAudioEl) {
       ostAudioEl.volume = vol;
     }
-    if (ostFilterNode && audioCtx) {
-      ostFilterNode.frequency.setTargetAtTime(ostMuffled ? 520 : 20000, audioCtx.currentTime, 0.08);
+    if (ostFilterNode && ctx) {
+      ostFilterNode.frequency.setTargetAtTime(ostMuffled ? 520 : 20000, ctx.currentTime, 0.08);
     }
   }
 
@@ -1865,37 +1878,60 @@
         background-color: transparent !important;
       }
 
-      /* Continuous Rotating Neon/Liquid Glass Border on Chat Composer */
+      /* Continuous Rotating Neon/Liquid Glass Border on Chat Composer (hollow masked ring — zero interior bleed!) */
       html.ag-lbg-enabled .ag-lbg-composer-card {
         position: relative !important;
         border-radius: 18px !important;
-        border: 1.5px solid transparent !important;
-        background-clip: padding-box, border-box !important;
-        background-origin: padding-box, border-box !important;
-        transition: box-shadow 0.35s ease, transform 0.25s ease !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        background: rgba(14, 17, 26, 0.72) !important;
+        background-image: none !important;
+        transition: box-shadow 0.35s ease, border-color 0.3s ease !important;
+      }
+
+      html.ag-lbg-enabled .ag-lbg-composer-card::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        padding: 1.5px;
+        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #a855f7, #ffe600, var(--hm-c2, #00f5ff));
+        -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        -webkit-mask-composite: xor;
+        mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+        mask-composite: exclude;
+        pointer-events: none;
+        z-index: 2;
+        opacity: 0;
+        transition: opacity 0.3s ease;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused,
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card {
-        background-image:
-          linear-gradient(rgba(14, 17, 26, 0.72), rgba(14, 17, 26, 0.72)),
-          conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #a855f7, #ffe600, var(--hm-c2, #00f5ff)) !important;
-        animation: agLbgBorderSpin 4.2s linear infinite !important;
+        border-color: transparent !important;
         box-shadow:
-          0 0 18px color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, transparent),
-          0 0 28px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent),
+          0 0 26px color-mix(in srgb, var(--hm-c1, #ff2a85) 18%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+      }
+
+      html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused::before,
+      html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card::before {
+        opacity: 0.92;
+        animation: agLbgBorderSpin 4.2s linear infinite;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing {
-        background-image:
-          linear-gradient(rgba(14, 17, 26, 0.76), rgba(14, 17, 26, 0.76)),
-          conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #ffe600, #a855f7, #38ef7d, var(--hm-c2, #00f5ff)) !important;
-        animation: agLbgBorderSpin 1.5s linear infinite !important;
+        border-color: transparent !important;
         box-shadow:
-          0 0 26px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent),
-          0 0 46px color-mix(in srgb, var(--hm-c1, #ff2a85) 40%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+          0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 44%, transparent),
+          0 0 42px color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+      }
+
+      html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing::before {
+        opacity: 1;
+        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), #ffe600, #a855f7, #38ef7d, var(--hm-c2, #00f5ff));
+        animation: agLbgBorderSpin 1.5s linear infinite;
       }
 
       @keyframes agLbgBorderSpin {
@@ -1938,15 +1974,15 @@
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="pinned"] {
         background-image: linear-gradient(90deg, #ffe29f 0%, #ffa99f 35%, #ff719a 65%, #ffe29f 100%) !important;
-        filter: drop-shadow(0 0 8px rgba(255, 180, 110, 0.35));
+        filter: drop-shadow(0 0 5px rgba(255, 180, 110, 0.28));
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="projects"] {
         background-image: linear-gradient(90deg, #5efce8 0%, #38bdf8 45%, #818cf8 80%, #5efce8 100%) !important;
-        filter: drop-shadow(0 0 8px rgba(56, 220, 248, 0.35));
+        filter: drop-shadow(0 0 5px rgba(56, 220, 248, 0.28));
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head="chats"] {
         background-image: linear-gradient(90deg, #c084fc 0%, #818cf8 45%, #f472b6 80%, #c084fc 100%) !important;
-        filter: drop-shadow(0 0 8px rgba(168, 112, 255, 0.35));
+        filter: drop-shadow(0 0 5px rgba(168, 112, 255, 0.28));
       }
 
       /* Sidebar items: NEVER override position, transform, or overflow; kill ALL opaque dark hover boxes & fade masks inside/adjacent! */
@@ -2476,10 +2512,10 @@
       }
       #ag-liquid-bg-fab:hover { opacity: 1; transform: scale(1.14); }
 
-      /* Floating Studio Drawer v4 */
+      /* Floating Studio Drawer v8 */
       #ag-liquid-bg-studio {
         position: fixed; left: 14px; bottom: 50px; z-index: 2147483000;
-        width: 364px; max-height: calc(100vh - 76px); overflow-y: auto;
+        width: 386px; max-height: calc(100vh - 76px); overflow-y: auto;
         border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.22);
         background: rgba(14, 17, 26, 0.88);
         backdrop-filter: blur(28px) saturate(1.85); -webkit-backdrop-filter: blur(28px) saturate(1.85);
@@ -2489,15 +2525,15 @@
       }
       #ag-liquid-bg-studio.open { display: block; }
       #ag-liquid-bg-studio * { box-sizing: border-box; text-shadow: none !important; }
-      .lbg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-      .lbg-title { font-size: 13px; font-weight: 600; }
+      .lbg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 6px; }
+      .lbg-title { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
       .lbg-tabs {
-        display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px;
-        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 12px;
+        display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px;
+        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 10px;
       }
       .lbg-tabs button {
         border: none; background: transparent; color: rgba(255, 255, 255, 0.68);
-        padding: 6px 2px; border-radius: 7px; font-size: 10.5px; font-weight: 600; cursor: pointer;
+        padding: 6px 2px; border-radius: 7px; font-size: 10px; font-weight: 600; cursor: pointer;
       }
       .lbg-tabs button.active {
         background: linear-gradient(135deg, rgba(255, 42, 133, 0.36), rgba(0, 224, 255, 0.36));
@@ -2550,9 +2586,118 @@
       }
       .lbg-btn-sm:hover { background: rgba(255, 255, 255, 0.18); }
       .lbg-btn-sm.active-pill { border-color: #46f5c0; background: rgba(70, 245, 192, 0.24); color: #fff; }
-      .lbg-tabs {
-        display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px;
-        background: rgba(255, 255, 255, 0.06); padding: 3px; border-radius: 10px; margin-bottom: 10px;
+      .lbg-btn-sm.upd-ready {
+        border-color: #ff2a85;
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.38), rgba(0, 245, 255, 0.32));
+        box-shadow: 0 0 12px rgba(255, 42, 133, 0.42);
+        color: #fff;
+        font-weight: 600;
+      }
+
+      /* Hide duplicate standalone usage-monitor topbar capsule when integrated HUD is enabled */
+      html.ag-lbg-enabled.ag-lbg-hide-ext-um #ag-usage-monitor-capsule,
+      html.ag-lbg-enabled.ag-lbg-hide-ext-um [data-ag-overlay-host="1"],
+      html.ag-lbg-enabled.ag-lbg-hide-ext-um .wm-zone-satellite {
+        display: none !important;
+      }
+
+      /* Integrated Liquid Glass Usage Monitor Topbar HUD (v8) */
+      #ag-lbg-usage-hud {
+        position: fixed;
+        top: 5px;
+        right: 252px;
+        z-index: 2147482850;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: linear-gradient(125deg, rgba(14, 20, 36, 0.68), rgba(26, 14, 38, 0.64));
+        backdrop-filter: blur(14px) saturate(1.7);
+        -webkit-backdrop-filter: blur(14px) saturate(1.7);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        color: rgba(236, 244, 255, 0.92);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        user-select: none;
+        -webkit-app-region: no-drag;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-usage-hud #ag-lbg-usage-hud { display: inline-flex; }
+      #ag-lbg-usage-hud:hover {
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 55%, rgba(255, 255, 255, 0.28));
+        box-shadow: 0 4px 18px rgba(0, 0, 0, 0.42), 0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, transparent);
+      }
+      #ag-lbg-usage-hud * { text-shadow: none !important; box-sizing: border-box; }
+      .lbg-uh-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+      .lbg-uh-sep { width: 1px; height: 11px; background: rgba(255, 255, 255, 0.16); }
+      .lbg-uh-dot { width: 6px; height: 6px; border-radius: 50%; background: #64748b; }
+      .lbg-uh-dot.run { background: #34d399; box-shadow: 0 0 8px #34d399; animation: agLbgPulseDot 1.4s ease-in-out infinite; }
+      .lbg-uh-dot.wait { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+      @keyframes agLbgPulseDot {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.8); }
+      }
+      .lbg-uh-upd {
+        display: inline-flex; align-items: center; gap: 3px;
+        padding: 1px 7px; border-radius: 999px;
+        background: linear-gradient(90deg, rgba(255, 42, 133, 0.8), rgba(0, 224, 255, 0.72));
+        color: #fff; font-size: 10px; font-weight: 700;
+        border: none; cursor: pointer;
+      }
+
+      /* Integrated Usage Hover Popover */
+      #ag-lbg-usage-popover {
+        position: fixed;
+        top: 38px;
+        right: 240px;
+        z-index: 2147483050;
+        width: 392px;
+        border-radius: 16px;
+        border: 1px solid rgba(110, 220, 255, 0.28);
+        background: linear-gradient(135deg, rgba(13, 18, 32, 0.90), rgba(24, 14, 38, 0.92));
+        backdrop-filter: blur(24px) saturate(1.85);
+        -webkit-backdrop-filter: blur(24px) saturate(1.85);
+        box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62), 0 0 24px rgba(0, 245, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        color: #eef2ff;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-size: 11.5px;
+        padding: 12px 14px;
+        display: none;
+        box-sizing: border-box;
+      }
+      #ag-lbg-usage-popover.open { display: block; }
+      #ag-lbg-usage-popover * { text-shadow: none !important; box-sizing: border-box; }
+      .lbg-up-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+      .lbg-up-model { font-size: 12px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lbg-up-badge {
+        font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+        background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.35); color: #7ef9ff; white-space: nowrap;
+      }
+      .lbg-up-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+      .lbg-up-tile {
+        padding: 7px 6px; border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .lbg-up-tile .k { font-size: 9.5px; color: rgba(226, 232, 240, 0.62); display: block; }
+      .lbg-up-tile .v { font-size: 13px; font-weight: 700; color: #fff; display: block; margin-top: 2px; }
+      .lbg-up-bar-wrap { margin-bottom: 9px; }
+      .lbg-up-bar-head { display: flex; justify-content: space-between; font-size: 10.5px; color: rgba(238, 242, 255, 0.8); margin-bottom: 3px; }
+      .lbg-up-bar { width: 100%; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+      .lbg-up-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+      .lbg-up-note {
+        padding: 6px 8px; border-radius: 9px; font-size: 10.5px; line-height: 1.4;
+        background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.32); color: #fde68a;
+        margin-top: 6px;
+      }
+      .lbg-upd-box {
+        padding: 9px 10px; border-radius: 11px; margin-bottom: 8px;
+        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
+        font-size: 11px; line-height: 1.45;
       }
       .lbg-ost-bar {
         display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px;
@@ -2694,7 +2839,7 @@
     const textNodes = document.querySelectorAll('p, li, blockquote, h1, h2, h3');
     for (const el of textNodes) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, aside, nav, header, button, [role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item]')) continue;
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], aside, nav, header, button, [role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item]')) continue;
       if (el.hasAttribute('data-ag-lbg-chat-text')) {
         if (el.tagName === 'H1' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '1');
         else if (el.tagName === 'H2' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '2');
@@ -2803,8 +2948,8 @@
 
   function tagIfPopover(el, vw, vh) {
     if (!(el instanceof HTMLElement)) return;
-    if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-'))) return;
-    if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines')) return;
+    if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-') || el.id.startsWith('ag-usage-monitor'))) return;
+    if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) return;
     if (el.hasAttribute('data-ag-lbg-popover')) return;
 
     const rect = el.getBoundingClientRect();
@@ -2876,13 +3021,25 @@
     const textEls = queryRoot.querySelectorAll('div, span, p, h2, h3, h4, button');
     for (const el of textEls) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx')) continue;
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-usage-hud, #ag-lbg-usage-popover')) continue;
       if (el.children.length > 2) continue;
+      // Never tag wrapper rows holding icons/buttons or another matching child span (prevents blown-out neon halo!)
+      if (el.querySelector('svg, button')) continue;
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0 || rect.left > 260 || rect.right > 380) continue;
       if (rect.top < 40 || rect.bottom > vh - 36) continue;
 
       const txt = (el.textContent || '').trim().toLowerCase();
+      if (txt !== 'pinned conversations' && txt !== 'pinned' && txt !== 'projects' && txt !== 'conversations') continue;
+      let hasMatchingChild = false;
+      for (const ch of el.children) {
+        if (ch instanceof HTMLElement && (ch.textContent || '').trim().toLowerCase() === txt) {
+          hasMatchingChild = true;
+          break;
+        }
+      }
+      if (hasMatchingChild) continue;
+
       if (txt === 'pinned conversations' || txt === 'pinned') {
         if (pinnedY === null || rect.top < pinnedY) pinnedY = rect.top;
         el.setAttribute('data-ag-lbg-sec-head', 'pinned');
@@ -3029,17 +3186,28 @@
   function scanWindowControls() {
     const vw = window.innerWidth || 1280;
     const topBtns = document.querySelectorAll('button, [role="button"]');
+    let leftMostRightBtn = vw - 148;
     for (const btn of topBtns) {
       if (!(btn instanceof HTMLElement)) continue;
-      if (btn.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab')) continue;
+      if (btn.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"]')) continue;
       const rect = btn.getBoundingClientRect();
       if (rect.top > 42 || rect.height > 44 || rect.width > 64 || rect.width < 16) continue;
-      if (rect.right < vw - 180) continue;
+      if (rect.right < vw - 310) continue;
 
-      const label = (btn.getAttribute('aria-label') || btn.getAttribute('title') || '').toLowerCase();
-      const isClose = label.includes('close') || rect.right >= vw - 46;
-      btn.setAttribute('data-ag-lbg-winbtn', isClose ? 'close' : '1');
+      if (rect.left > vw - 320 && rect.left < leftMostRightBtn) {
+        leftMostRightBtn = rect.left;
+      }
+      if (rect.right >= vw - 180) {
+        const label = (btn.getAttribute('aria-label') || btn.getAttribute('title') || '').toLowerCase();
+        const isClose = label.includes('close') || rect.right >= vw - 46;
+        btn.setAttribute('data-ag-lbg-winbtn', isClose ? 'close' : '1');
+      }
     }
+    const rightOffset = Math.max(152, Math.min(340, Math.round(vw - leftMostRightBtn + 12)));
+    const hud = document.getElementById(USAGE_HUD_ID);
+    const pop = document.getElementById(USAGE_POP_ID);
+    if (hud) hud.style.right = `${rightOffset}px`;
+    if (pop) pop.style.right = `${Math.max(16, rightOffset - 12)}px`;
   }
 
   function scanComposerCard() {
@@ -3080,8 +3248,8 @@
       if (!(el instanceof HTMLElement)) continue;
       if (checkedSurfaceNodes.has(el)) continue;
       if (SKIP_TAGS.has(el.tagName)) { checkedSurfaceNodes.add(el); continue; }
-      if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-'))) { checkedSurfaceNodes.add(el); continue; }
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, pre, code')) { checkedSurfaceNodes.add(el); continue; }
+      if (el.id && (el.id.startsWith('ag-liquid-bg') || el.id.startsWith('ag-lbg-') || el.id.startsWith('ag-usage-monitor'))) { checkedSurfaceNodes.add(el); continue; }
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], pre, code')) { checkedSurfaceNodes.add(el); continue; }
       if (el.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [aria-modal="true"]')) continue;
 
       const role = el.getAttribute('role');
@@ -3190,6 +3358,9 @@
     docEl.classList.toggle('ag-lbg-sidebar-glow', cfg.sidebarGlow !== false);
     docEl.classList.toggle('ag-lbg-composer-always', cfg.composerAlwaysGlow !== false);
     docEl.classList.toggle('ag-lbg-scanlines', Boolean(cfg.hmScanlines));
+    const hudOn = cfg.usageHud !== false && typeof api.getUsage === 'function';
+    docEl.classList.toggle('ag-lbg-usage-hud', hudOn);
+    docEl.classList.toggle('ag-lbg-hide-ext-um', hudOn && cfg.hideExternalUsageBar !== false);
   }
 
   function applyState(state, shouldRerenderStudio = true) {
@@ -3216,7 +3387,8 @@
     if (!cfg.enabled) {
       docEl.classList.remove(
         'ag-lbg-enabled', 'ag-lbg-txt-hotline', 'ag-lbg-txt-liquid',
-        'ag-lbg-hotline-sway', 'ag-lbg-sidebar-glow', 'ag-lbg-composer-always', 'ag-lbg-scanlines'
+        'ag-lbg-hotline-sway', 'ag-lbg-sidebar-glow', 'ag-lbg-composer-always', 'ag-lbg-scanlines',
+        'ag-lbg-usage-hud', 'ag-lbg-hide-ext-um'
       );
       clearGlassSurfaces();
       const vid = document.getElementById('ag-lbg-video');
@@ -3275,7 +3447,9 @@
 
     const fab = document.getElementById(FAB_ID);
     if (fab) fab.style.display = cfg.showFab === false ? 'none' : 'flex';
+    if (state.updateStatus) updateStatus = state.updateStatus;
     updateMaskVisuals();
+    renderUsageHud();
     if (studioOpen && shouldRerenderStudio && !isDraggingSlider) renderStudio();
   }
 
@@ -3306,11 +3480,312 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // --- Integrated Liquid Glass Usage Monitor HUD & GitHub Auto-Updater (v8) ---
+  function fmtTokensShort(n) {
+    const num = Number(n || 0);
+    if (num >= 1e9) return `${(num / 1e9).toFixed(2)}B`;
+    if (num >= 1e6) return `${(num / 1e6).toFixed(1)}M`;
+    if (num >= 1e3) return `${(num / 1e3).toFixed(0)}k`;
+    return String(Math.round(num));
+  }
+
+  function fmtUsd(n) {
+    const num = Number(n || 0);
+    if (num < 0.01 && num > 0) return `$${num.toFixed(4)}`;
+    return `$${num.toFixed(2)}`;
+  }
+
+  function makeRingSvg(pct, color) {
+    const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
+    const r = 5.2;
+    const c = 2 * Math.PI * r;
+    const off = c * (1 - clamped / 100);
+    return `<svg width="14" height="14" viewBox="0 0 14 14" style="display:block;flex-shrink:0;">
+      <circle cx="7" cy="7" r="${r}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+      <circle cx="7" cy="7" r="${r}" fill="none" stroke="${color}" stroke-width="2"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+        stroke-linecap="round" transform="rotate(-90 7 7)"/>
+    </svg>`;
+  }
+
+  function ensureUsageHudUi() {
+    if (!document.getElementById(USAGE_HUD_ID)) {
+      const hud = document.createElement('div');
+      hud.id = USAGE_HUD_ID;
+      hud.title = 'Liquid Glass Usage HUD (Click to configure / hover for details)';
+      hud.addEventListener('mouseenter', () => {
+        clearTimeout(usageHoverCloseTimer);
+        usageHoverOpen = true;
+        renderUsagePopover();
+      });
+      hud.addEventListener('mouseleave', () => {
+        usageHoverCloseTimer = setTimeout(() => {
+          usageHoverOpen = false;
+          const pop = document.getElementById(USAGE_POP_ID);
+          if (pop) pop.classList.remove('open');
+        }, 220);
+      });
+      hud.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (e.target instanceof HTMLElement && e.target.closest('#ag-lbg-uh-upd-btn')) {
+          void runAutoUpdate(false);
+          return;
+        }
+        playKeySound('ui');
+        activeTab = 'hud';
+        studioOpen = true;
+        const st = document.getElementById(STUDIO_ID);
+        if (st) st.classList.add('open');
+        renderStudio();
+      });
+      document.body.appendChild(hud);
+    }
+
+    if (!document.getElementById(USAGE_POP_ID)) {
+      const pop = document.createElement('div');
+      pop.id = USAGE_POP_ID;
+      pop.addEventListener('mouseenter', () => {
+        clearTimeout(usageHoverCloseTimer);
+        usageHoverOpen = true;
+      });
+      pop.addEventListener('mouseleave', () => {
+        usageHoverCloseTimer = setTimeout(() => {
+          usageHoverOpen = false;
+          pop.classList.remove('open');
+        }, 220);
+      });
+      document.body.appendChild(pop);
+    }
+  }
+
+  function renderUsageHud() {
+    const hud = document.getElementById(USAGE_HUD_ID);
+    if (!hud) return;
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.usageHud === false || typeof api.getUsage !== 'function') return;
+
+    const d = usageData;
+    const activeCount = d ? Number(d.activeCount || 0) : 0;
+    const dotCls = d && d.hasWaiting ? 'wait' : (activeCount > 0 ? 'run' : '');
+    const tpsStr = d && d.tps != null ? `${d.tps.toFixed(1)} t/s` : '-- t/s';
+    const tpsCol = d && d.tps != null ? (d.tps >= 55 ? '#34d399' : d.tps >= 25 ? '#68d4ff' : '#fbbf24') : '#94a3b8';
+    const ttftStr = d && d.ttft != null ? `${d.ttft.toFixed(1)}s` : '--s';
+
+    const ctxPct = d && d.context ? Math.round(d.context.usedPct) : null;
+    const ctxCol = ctxPct == null ? '#64748b' : (ctxPct >= 85 ? '#ff2a85' : ctxPct >= 60 ? '#fbbf24' : '#38bdf8');
+
+    const q = d && d.quotas;
+    let q5hHtml = '';
+    let qWkHtml = '';
+    if (q && q.hasOfficial5h && q.official5hPct != null) {
+      const p5 = Math.round(q.official5hPct);
+      const c5 = p5 >= 85 ? '#ff2a85' : p5 >= 60 ? '#fbbf24' : '#34d399';
+      q5hHtml = `${makeRingSvg(p5, c5)}<span style="color:${c5};">G5h ${p5}%</span>`;
+    } else if (q && q.cycle5h) {
+      q5hHtml = `<span style="color:#c084fc;">5h ${fmtTokensShort(q.cycle5h.tokens)}</span>`;
+    } else {
+      q5hHtml = `<span style="color:#94a3b8;">5h --</span>`;
+    }
+
+    if (q && q.hasOfficialWeekly && q.officialWeeklyPct != null) {
+      const pw = Math.round(q.officialWeeklyPct);
+      const cw = pw >= 85 ? '#ff2a85' : pw >= 60 ? '#fbbf24' : '#38bdf8';
+      qWkHtml = `${makeRingSvg(pw, cw)}<span style="color:${cw};">Gw ${pw}%</span>`;
+    } else if (q) {
+      const lw = Math.round(q.localWeeklyTokenPct || 0);
+      const cw = lw >= 85 ? '#ff2a85' : lw >= 60 ? '#fbbf24' : '#46f5c0';
+      qWkHtml = `${makeRingSvg(lw, cw)}<span style="color:${cw};">Wk ${lw}%</span>`;
+    } else {
+      qWkHtml = `<span style="color:#94a3b8;">Wk --</span>`;
+    }
+
+    const updBtn = updateStatus && updateStatus.updateAvailable
+      ? `<span class="lbg-uh-sep"></span><button class="lbg-uh-upd" id="ag-lbg-uh-upd-btn" title="Click to update to v${escHtml(updateStatus.remoteVersion)}">&#8679; v${escHtml(updateStatus.remoteVersion)}</button>`
+      : '';
+
+    hud.innerHTML = `
+      <span class="lbg-uh-item"><span class="lbg-uh-dot ${dotCls}"></span><span>${activeCount} active</span></span>
+      <span class="lbg-uh-sep"></span>
+      <span class="lbg-uh-item" style="color:${tpsCol};">${tpsStr}</span>
+      <span class="lbg-uh-sep"></span>
+      <span class="lbg-uh-item" style="color:#cbd5e1;">${ttftStr}</span>
+      <span class="lbg-uh-sep"></span>
+      <span class="lbg-uh-item">${makeRingSvg(ctxPct || 0, ctxCol)}<span style="color:${ctxCol};">${ctxPct != null ? `${ctxPct}%` : '--%'}</span></span>
+      <span class="lbg-uh-sep"></span>
+      <span class="lbg-uh-item">${q5hHtml}</span>
+      <span class="lbg-uh-sep"></span>
+      <span class="lbg-uh-item">${qWkHtml}</span>
+      ${updBtn}
+    `;
+
+    if (usageHoverOpen) renderUsagePopover();
+  }
+
+  function renderUsagePopover() {
+    const pop = document.getElementById(USAGE_POP_ID);
+    if (!pop) return;
+    if (!usageHoverOpen) {
+      pop.classList.remove('open');
+      return;
+    }
+    const d = usageData;
+    if (!d) {
+      pop.innerHTML = `<div style="opacity:0.75;">Collecting telemetry...</div>`;
+      pop.classList.add('open');
+      return;
+    }
+
+    const modelName = d.activeModel || 'Antigravity Session';
+    const tierBadge = (d.account && (d.account.tierName || d.account.planName)) || (d.source === 'sidecar' ? 'Live' : 'Snapshot');
+    const ctx = d.context;
+    const ctxPct = ctx ? Math.min(100, ctx.usedPct) : 0;
+    const ctxColor = ctxPct >= 85 ? 'linear-gradient(90deg,#ff2a85,#ff6b6b)' : ctxPct >= 60 ? 'linear-gradient(90deg,#fbbf24,#f97316)' : 'linear-gradient(90deg,#00f5ff,#46f5c0)';
+
+    const q = d.quotas || {};
+    const wkTokPct = Math.min(100, Number(q.localWeeklyTokenPct || 0));
+    const wkCostPct = Math.min(100, Number(q.localWeeklyCostPct || 0));
+    const c5 = q.cycle5h || { calls: 0, tokens: 0, costUsd: 0 };
+    const cw = q.cycleWeekly || { calls: 0, tokens: 0, costUsd: 0 };
+
+    pop.innerHTML = `
+      <div class="lbg-up-head">
+        <span class="lbg-up-model">${escHtml(modelName)}</span>
+        <span class="lbg-up-badge">${escHtml(tierBadge)}</span>
+      </div>
+      <div class="lbg-up-grid">
+        <div class="lbg-up-tile"><span class="k">Speed</span><span class="v" style="color:#68d4ff;">${d.tps != null ? `${d.tps.toFixed(1)} t/s` : '--'}</span></div>
+        <div class="lbg-up-tile"><span class="k">TTFT</span><span class="v" style="color:#e2e8f0;">${d.ttft != null ? `${d.ttft.toFixed(1)}s` : '--'}</span></div>
+        <div class="lbg-up-tile"><span class="k">Avg t/s</span><span class="v" style="color:#46f5c0;">${d.avgTps != null ? `${d.avgTps.toFixed(1)}` : '--'}</span></div>
+        <div class="lbg-up-tile"><span class="k">Step Cost</span><span class="v" style="color:#ffe600;">${d.stepCost != null ? fmtUsd(d.stepCost) : '--'}</span></div>
+      </div>
+
+      ${ctx ? `
+        <div class="lbg-up-bar-wrap">
+          <div class="lbg-up-bar-head">
+            <span>Context Window (${fmtTokensShort(ctx.totalTokens)} / ${fmtTokensShort(ctx.limitTokens)})</span>
+            <span>${ctx.usedPct.toFixed(1)}%${d.cacheHitPct != null ? ` &bull; Cache ${d.cacheHitPct.toFixed(0)}%` : ''}</span>
+          </div>
+          <div class="lbg-up-bar"><div class="lbg-up-bar-fill" style="width:${ctxPct.toFixed(1)}%;background:${ctxColor};"></div></div>
+          <div style="display:flex;justify-content:space-between;font-size:10px;opacity:0.65;margin-top:3px;">
+            <span>Tools ${fmtTokensShort(ctx.toolResultsTokens)}</span>
+            <span>Msgs ${fmtTokensShort(ctx.messagesTokens)}</span>
+            <span>Sys/MCP/Skills ${fmtTokensShort((ctx.systemToolsTokens || 0) + (ctx.mcpToolsTokens || 0) + (ctx.skillsTokens || 0))}</span>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="lbg-up-bar-wrap">
+        <div class="lbg-up-bar-head">
+          <span>5h Cycle (${c5.calls} calls &bull; ${fmtTokensShort(c5.tokens)} tok)</span>
+          <span style="color:#c084fc;">${q.hasOfficial5h && q.official5hPct != null ? `Official ${Math.round(q.official5hPct)}%` : fmtUsd(c5.costUsd)}</span>
+        </div>
+      </div>
+
+      <div class="lbg-up-bar-wrap">
+        <div class="lbg-up-bar-head">
+          <span>Weekly Tokens (${fmtTokensShort(cw.tokens)} / ${fmtTokensShort(q.weeklyTokenBudget)})</span>
+          <span>${q.hasOfficialWeekly && q.officialWeeklyPct != null ? `Official ${Math.round(q.officialWeeklyPct)}%` : `${wkTokPct.toFixed(1)}%`}</span>
+        </div>
+        <div class="lbg-up-bar"><div class="lbg-up-bar-fill" style="width:${wkTokPct.toFixed(1)}%;background:linear-gradient(90deg,#38bdf8,#a855f7);"></div></div>
+      </div>
+
+      <div class="lbg-up-bar-wrap" style="margin-bottom:4px;">
+        <div class="lbg-up-bar-head">
+          <span>Weekly Cost (${fmtUsd(cw.costUsd)} / ${fmtUsd(q.weeklyCostBudget)}) &bull; Session ${d.sessionCost != null ? fmtUsd(d.sessionCost) : '--'}</span>
+          <span>${wkCostPct.toFixed(1)}%</span>
+        </div>
+        <div class="lbg-up-bar"><div class="lbg-up-bar-fill" style="width:${wkCostPct.toFixed(1)}%;background:linear-gradient(90deg,#ff2a85,#ffe600);"></div></div>
+      </div>
+
+      ${q.note ? `<div class="lbg-up-note">${escHtml(q.note)}</div>` : ''}
+    `;
+    pop.classList.add('open');
+  }
+
+  async function pollUsageOnce() {
+    if (document.hidden) return;
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.usageHud === false) return;
+    if (typeof api.getUsage !== 'function') return;
+    try {
+      const res = await api.getUsage();
+      if (res && res.ok) {
+        usageData = res;
+        renderUsageHud();
+      }
+    } catch {}
+  }
+
+  function startUsagePolling() {
+    if (usagePollTimer) clearInterval(usagePollTimer);
+    void pollUsageOnce();
+    usagePollTimer = setInterval(() => { void pollUsageOnce(); }, 2500);
+  }
+
+  async function runCheckUpdate(notifyIfLatest = true) {
+    if (typeof api.checkUpdate !== 'function') {
+      showToast('Run reapply.ps1 once to activate Auto-Updater');
+      return;
+    }
+    if (updateBusy) return;
+    updateBusy = true;
+    if (studioOpen) renderStudio();
+    try {
+      const st = await api.checkUpdate();
+      updateStatus = st;
+      renderUsageHud();
+      if (st && st.ok) {
+        if (st.updateAvailable) {
+          showToast(`Update ready: v${st.remoteVersion} (${st.remoteShortSha})`);
+        } else if (notifyIfLatest) {
+          showToast(`Up to date (v${st.localVersion})`);
+        }
+      } else if (notifyIfLatest) {
+        showToast(`Update check failed: ${(st && st.error) || 'network error'}`);
+      }
+    } finally {
+      updateBusy = false;
+      if (studioOpen) renderStudio();
+    }
+  }
+
+  async function runAutoUpdate(force = false) {
+    if (typeof api.applyUpdate !== 'function') {
+      showToast('Run reapply.ps1 once to activate Auto-Updater');
+      return;
+    }
+    if (updateBusy) return;
+    updateBusy = true;
+    showToast('Downloading update from GitHub...');
+    if (studioOpen) renderStudio();
+    try {
+      const res = await api.applyUpdate({ force });
+      if (!res || !res.ok) {
+        showToast(`Update failed: ${(res && res.error) || 'unknown error'}`);
+        return;
+      }
+      if (res.alreadyUpToDate && !force) {
+        showToast(`Already on latest v${res.version}`);
+        return;
+      }
+      if (res.needsAsarPatch && typeof api.relaunchAndPatch === 'function') {
+        showToast(`Updated to v${res.version} — patching & restarting...`);
+        await api.relaunchAndPatch();
+      } else {
+        showToast(`Updated to v${res.version} — reloading UI...`);
+        setTimeout(() => window.location.reload(), 650);
+      }
+    } finally {
+      updateBusy = false;
+      if (studioOpen) renderStudio();
+    }
+  }
+
   function ensureStudioUi() {
     if (!document.getElementById(FAB_ID)) {
       const fab = document.createElement('button');
       fab.id = FAB_ID;
-      fab.title = 'Liquid Glass Studio v4 (Ctrl+Shift+B)';
+      fab.title = 'Liquid Glass Studio v8 (Ctrl+Shift+B)';
       fab.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/><path d="M12 7a5 5 0 0 1 5 5"/></svg>`;
       fab.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3507,6 +3982,44 @@
         </div>
         ${sliderHtml('soundVolume', 'Master Volume', 0, 1.0, 0.05, soundVolume)}
       `;
+    } else if (activeTab === 'hud') {
+      const hasNativeApi = typeof api.getUsage === 'function' && typeof api.checkUpdate === 'function';
+      const localVer = (currentState && currentState.version) || (updateStatus && updateStatus.localVersion) || '1.8.0';
+      const wkTokM = Math.round(Number(cfg.usageWeeklyTokenBudget || 150000000) / 1e6);
+      const wkCost = Math.round(Number(cfg.usageWeeklyCostBudget || 100));
+      const updLine = !hasNativeApi
+        ? 'Run reapply.ps1 once to activate native Usage HUD & GitHub Auto-Updater in app.asar.'
+        : updateStatus
+          ? (updateStatus.ok
+              ? (updateStatus.updateAvailable
+                  ? `New version v${escHtml(updateStatus.remoteVersion)} (${escHtml(updateStatus.remoteShortSha)}) ready: ${escHtml(updateStatus.commitMsg || '')}`
+                  : `Up to date on v${escHtml(localVer)} (${escHtml(updateStatus.remoteShortSha || 'main')})`)
+              : `Check error: ${escHtml(updateStatus.error || 'offline')}`)
+          : `Installed v${escHtml(localVer)} — repo Wenslpal/antigravity-liquid-glass`;
+      bodyHtml = `
+        <div class="lbg-section">Integrated Usage Monitor HUD</div>
+        <div class="lbg-toggles">
+          <button class="lbg-chip ${cfg.usageHud !== false ? 'active' : ''}" id="lbg-hud-en">Liquid Usage HUD</button>
+          <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Standalone UM Bar</button>
+        </div>
+        ${sliderHtml('usageWeeklyTokenBudgetM', 'Weekly Token Budget (Teams/Local)', 20, 500, 10, wkTokM, 'M')}
+        ${sliderHtml('usageWeeklyCostBudget', 'Weekly Cost Budget ($)', 10, 500, 10, wkCost, '$')}
+        <div style="font-size:10.5px;opacity:0.7;margin-bottom:10px;line-height:1.4;">
+          When Google Teams Premium hides official G5h/Gw %, the HUD automatically tracks your real local 5h &amp; weekly tokens/cost against these budgets instead of showing --%.
+        </div>
+
+        <div class="lbg-section">GitHub Auto-Updater (1-Click)</div>
+        <div class="lbg-upd-box">${updLine}</div>
+        <div class="lbg-toggles">
+          <button class="lbg-btn-sm" id="lbg-upd-check" ${updateBusy ? 'disabled' : ''}>${updateBusy ? 'Working...' : 'Check Updates'}</button>
+          ${updateStatus && updateStatus.updateAvailable ? `
+            <button class="lbg-btn-sm upd-ready" id="lbg-upd-apply" ${updateBusy ? 'disabled' : ''}>Update to v${escHtml(updateStatus.remoteVersion)}</button>
+          ` : `
+            <button class="lbg-btn-sm" id="lbg-upd-force" ${updateBusy ? 'disabled' : ''}>Force Sync GitHub</button>
+          `}
+          <button class="lbg-chip ${cfg.autoCheckUpdates !== false ? 'active' : ''}" id="lbg-upd-auto">Auto-Check</button>
+        </div>
+      `;
     } else {
       bodyHtml = `
         <div class="lbg-section">Dynamic Text Style</div>
@@ -3526,10 +4039,15 @@
       `;
     }
 
+    const headUpdBtn = updateStatus && updateStatus.updateAvailable
+      ? `<button class="lbg-btn-sm upd-ready" id="lbg-head-upd" title="Click to install v${escHtml(updateStatus.remoteVersion)}">&#8679; v${escHtml(updateStatus.remoteVersion)}</button>`
+      : `<button class="lbg-btn-sm" id="lbg-head-upd" title="Check GitHub updates">Upd</button>`;
+
     panel.innerHTML = `
       <div class="lbg-head">
-        <span class="lbg-title">Liquid Glass Studio v7</span>
+        <span class="lbg-title">Liquid Glass Studio v8</span>
         <div style="display:flex;gap:4px;align-items:center;">
+          ${headUpdBtn}
           <button class="lbg-btn-sm ${cfg.focusMode ? 'active-pill' : ''}" id="lbg-focus" title="Focus / Work Mode (Ctrl+Shift+H)">Focus</button>
           <button class="lbg-btn-sm" id="lbg-reload" title="Reload UI">Reload</button>
           <button class="lbg-btn-sm" id="lbg-toggle-en">${cfg.enabled ? 'ON' : 'OFF'}</button>
@@ -3544,6 +4062,7 @@
         <button data-tab="ost" class="${activeTab === 'ost' ? 'active' : ''}">OST</button>
         <button data-tab="sound" class="${activeTab === 'sound' ? 'active' : ''}">SFX</button>
         <button data-tab="ui" class="${activeTab === 'ui' ? 'active' : ''}">Text</button>
+        <button data-tab="hud" class="${activeTab === 'hud' ? 'active' : ''}">HUD</button>
       </div>
 
       ${bodyHtml}
@@ -3557,6 +4076,30 @@
       });
     });
 
+    panel.querySelector('#lbg-head-upd')?.addEventListener('click', () => {
+      if (updateStatus && updateStatus.updateAvailable) {
+        void runAutoUpdate(false);
+      } else {
+        activeTab = 'hud';
+        renderStudio();
+        void runCheckUpdate(true);
+      }
+    });
+    panel.querySelector('#lbg-hud-en')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ usageHud: cfg.usageHud === false }, true).then(() => { void pollUsageOnce(); });
+    });
+    panel.querySelector('#lbg-hud-hide-ext')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ hideExternalUsageBar: cfg.hideExternalUsageBar === false }, true);
+    });
+    panel.querySelector('#lbg-upd-check')?.addEventListener('click', () => { void runCheckUpdate(true); });
+    panel.querySelector('#lbg-upd-apply')?.addEventListener('click', () => { void runAutoUpdate(false); });
+    panel.querySelector('#lbg-upd-force')?.addEventListener('click', () => { void runAutoUpdate(true); });
+    panel.querySelector('#lbg-upd-auto')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ autoCheckUpdates: cfg.autoCheckUpdates === false }, true);
+    });
     panel.querySelector('#lbg-focus')?.addEventListener('click', () => toggleFocusMode());
     panel.querySelector('#lbg-reload')?.addEventListener('click', () => window.location.reload());
     panel.querySelector('#lbg-ost-play')?.addEventListener('click', () => ostTogglePlay());
@@ -3729,6 +4272,10 @@
           if (currentState && currentState.config) currentState.config.ostVolume = val;
           applyOstAudioParams();
         }
+        if (key === 'usageWeeklyTokenBudgetM') {
+          void savePatch({ usageWeeklyTokenBudget: Math.round(val * 1e6) }, false);
+          return;
+        }
         void savePatch({ [key]: val }, false);
       });
     });
@@ -3849,7 +4396,7 @@
 
   window.addEventListener('mousedown', (e) => {
     addFluidSplash(e.clientX, e.clientY, 0, 0, 1.35);
-    if (e.target instanceof HTMLElement && !e.target.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab')) {
+    if (e.target instanceof HTMLElement && !e.target.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-usage-hud, #ag-lbg-usage-popover')) {
       spawnClickReticle(e.clientX, e.clientY);
       const sidebarItem = e.target.closest('[data-ag-lbg-item]');
       const newConvBtn = e.target.closest('button');
@@ -3862,7 +4409,8 @@
     if (studioOpen && e.target instanceof Node) {
       const st = document.getElementById(STUDIO_ID);
       const fab = document.getElementById(FAB_ID);
-      if (st && !st.contains(e.target) && (!fab || !fab.contains(e.target))) {
+      const uh = document.getElementById(USAGE_HUD_ID);
+      if (st && !st.contains(e.target) && (!fab || !fab.contains(e.target)) && (!uh || !uh.contains(e.target))) {
         studioOpen = false;
         st.classList.remove('open');
       }
@@ -3893,13 +4441,13 @@
 
     for (const m of mutations) {
       const tgt = m.target;
-      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines')) {
+      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
         continue;
       }
       relevant = true;
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines')) continue;
+        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -3939,10 +4487,19 @@
     ensureBackdropRoot();
     ensureStudioUi();
     ensureHotlineOverlays();
+    ensureUsageHudUi();
     preloadGameSfx();
     const state = await api.getState();
     applyState(state, true);
     api.onStateChanged((next) => applyState(next, !isDraggingSlider));
+    if (typeof api.onUpdateStatus === 'function') {
+      api.onUpdateStatus((st) => {
+        updateStatus = st;
+        renderUsageHud();
+        if (studioOpen) renderStudio();
+      });
+    }
+    startUsagePolling();
     observer.observe(document.body, { childList: true, subtree: true });
     setTimeout(scheduleScan, 500);
     setTimeout(scheduleScan, 1600);
