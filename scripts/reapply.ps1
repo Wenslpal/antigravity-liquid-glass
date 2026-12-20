@@ -6,9 +6,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $patcher = Join-Path $scriptDir 'patch_asar.py'
-$exe = Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'
-$asar = Join-Path $env:LOCALAPPDATA 'Programs\antigravity\resources\app.asar'
-$bak = "$asar.liquid-bg-bak"
 $logFile = Join-Path (Split-Path -Parent $scriptDir) 'data\reapply.log'
 
 function Write-Log($msg) {
@@ -20,73 +17,120 @@ function Write-Log($msg) {
     Write-Host $msg
 }
 
-if ($DelaySeconds -gt 0) {
-    Start-Sleep -Seconds $DelaySeconds
-} elseif ($Delay) {
-    Start-Sleep -Milliseconds 1100
-}
-
-Write-Log '[LiquidGlassMiami] Stopping Antigravity processes to unlock app.asar...'
-$launchArgs = ''
+$mutex = New-Object System.Threading.Mutex($false, 'Local\AntigravityLiquidBgRepatch')
+$hasLock = $false
 try {
-    $mainProc = Get-CimInstance Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' } |
-        Select-Object -First 1
-    if ($mainProc -and $mainProc.CommandLine) {
-        $cmdLine = [string]$mainProc.CommandLine
-        if ($cmdLine -match '^"[^"]+"\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
-        elseif ($cmdLine -match '^\S+\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
-    }
-} catch {}
-$procs = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue
-if ($procs) {
-    $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-}
-
-# Wait until app.asar file lock is genuinely released (up to 10s)
-$unlocked = $false
-for ($i = 0; $i -lt 40; $i++) {
     try {
-        $fs = [System.IO.File]::Open($asar, 'Open', 'ReadWrite', 'None')
-        $fs.Close()
-        $unlocked = $true
-        break
-    } catch {
-        Start-Sleep -Milliseconds 250
+        $hasLock = $mutex.WaitOne(20000)
+    } catch [System.Threading.AbandonedMutexException] {
+        $hasLock = $true
     }
-}
-
-if (-not $unlocked) {
-    Write-Log '[LiquidGlassMiami] WARN: app.asar still held, retrying Stop-Process...'
-    Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 1000
-}
-
-$patched = $false
-for ($attempt = 1; $attempt -le 3; $attempt++) {
-    Write-Log "[LiquidGlassMiami] Patch attempt $attempt/3..."
-    & python $patcher apply
-    if ($LASTEXITCODE -eq 0) {
-        $patched = $true
-        break
+    if (-not $hasLock) {
+        Write-Log '[LiquidGlassMiami] Another repatch instance is already running, exiting.'
+        exit 0
     }
-    Start-Sleep -Milliseconds 800
-}
 
-if (-not $patched) {
-    Write-Log '[LiquidGlassMiami] ERROR: Patch failed after 3 attempts. Ensuring app.asar integrity...'
-    if ((-not (Test-Path $asar) -or (Get-Item $asar).Length -lt 100000) -and (Test-Path $bak)) {
-        Copy-Item -Path $bak -Destination $asar -Force
-        Write-Log '[LiquidGlassMiami] Restored clean backup app.asar.'
+    if ($DelaySeconds -gt 0) {
+        Start-Sleep -Seconds $DelaySeconds
+    } elseif ($Delay) {
+        Start-Sleep -Milliseconds 1100
     }
-}
 
-if (Test-Path $exe) {
-    Write-Log '[LiquidGlassMiami] Relaunching Antigravity...'
-    if ($launchArgs) {
-        Start-Process $exe -ArgumentList $launchArgs
-    } else {
-        Start-Process $exe
+    $exe = $null
+    $launchArgs = ''
+    try {
+        $procs = Get-CimInstance Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction SilentlyContinue
+        foreach ($p in $procs) {
+            if (-not $p.ExecutablePath -or -not (Test-Path $p.ExecutablePath)) { continue }
+            $cl = [string]$p.CommandLine
+            if ($cl -match '--type=' -or $cl -match '--import=') { continue }
+            $exe = $p.ExecutablePath
+            if ($cl -match '^"[^"]+"\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
+            elseif ($cl -match '^\S+\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
+            $launchArgs = ($launchArgs -replace '(?:^|\s)--remote-debugging-port=\S+', '').Trim()
+            break
+        }
+    } catch {}
+    if (-not $exe) {
+        foreach ($cand in @(
+            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
+            (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\Antigravity.exe')
+        )) {
+            if (Test-Path $cand) { $exe = $cand; break }
+        }
     }
+    $asar = if ($exe) { Join-Path (Split-Path -Parent $exe) 'resources\app.asar' } else { Join-Path $env:LOCALAPPDATA 'Programs\antigravity\resources\app.asar' }
+    $bak = "$asar.liquid-bg-bak"
+
+    Write-Log "[LiquidGlassMiami] Stopping Antigravity stack to unlock $asar..."
+    $stopped = $false
+    $patched = $false
+    try {
+        Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        $stopped = $true
+
+        # Wait until processes exit AND app.asar exclusive lock is genuinely released (up to 12s)
+        $unlocked = $false
+        $deadline = (Get-Date).AddSeconds(12)
+        while ((Get-Date) -lt $deadline) {
+            $alive = @(Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue)
+            if ($alive.Count -gt 0) {
+                $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 200
+                continue
+            }
+            try {
+                $fs = [System.IO.File]::Open($asar, 'Open', 'ReadWrite', 'None')
+                $fs.Dispose()
+                $unlocked = $true
+                break
+            } catch {
+                Start-Sleep -Milliseconds 200
+            }
+        }
+        if (-not $unlocked) {
+            Write-Log '[LiquidGlassMiami] WARN: app.asar still held after 12s, attempting patch anyway...'
+        }
+
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                Write-Log "[LiquidGlassMiami] Patch attempt $attempt/3..."
+                $pyOut = & python $patcher apply 2>&1
+                $code = $LASTEXITCODE
+                if ($pyOut) { Write-Log (($pyOut | Out-String).Trim()) }
+                if ($code -eq 0) {
+                    $patched = $true
+                    break
+                }
+                Start-Sleep -Milliseconds 700
+            }
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+
+        if (-not $patched) {
+            Write-Log '[LiquidGlassMiami] ERROR: Patch failed after 3 attempts. Ensuring app.asar integrity...'
+            if ((-not (Test-Path $asar) -or (Get-Item $asar).Length -lt 100000) -and (Test-Path $bak)) {
+                $tmpRestore = "$asar.$PID.restore.tmp"
+                Copy-Item -Path $bak -Destination $tmpRestore -Force
+                Move-Item -Path $tmpRestore -Destination $asar -Force
+                Write-Log '[LiquidGlassMiami] Restored clean backup app.asar atomically.'
+            }
+        }
+    } finally {
+        if ($stopped -and $exe -and (Test-Path $exe)) {
+            Write-Log '[LiquidGlassMiami] Relaunching Antigravity...'
+            if ($launchArgs) {
+                Start-Process -FilePath $exe -ArgumentList $launchArgs
+            } else {
+                Start-Process -FilePath $exe
+            }
+        }
+    }
+    if (-not $patched) { exit 1 }
+} finally {
+    if ($hasLock) { try { $mutex.ReleaseMutex() } catch {} }
+    $mutex.Dispose()
 }
-if (-not $patched) { exit 1 }

@@ -50,6 +50,8 @@
       'scripts/patch_asar.py',
       'scripts/reapply.ps1',
       'scripts/rollback.ps1',
+      'scripts/reload_ui.py',
+      'scripts/account_vault.ps1',
     ];
 
     const DEFAULT_CONFIG = {
@@ -173,11 +175,43 @@
       }
     }
 
+    const POWERSHELL_EXE = path.join(
+      process.env.SystemRoot || 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe'
+    );
+
     function writeFileAtomic(targetPath, content) {
       fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-      const tmp = `${targetPath}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, content, 'utf8');
-      fs.renameSync(tmp, targetPath);
+      const nonce = `${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}`;
+      const tmp = `${targetPath}.${nonce}.tmp`;
+      let fd = null;
+      try {
+        fd = fs.openSync(tmp, 'wx');
+        const buf = Buffer.isBuffer(content) ? content : Buffer.from(String(content), 'utf8');
+        fs.writeSync(fd, buf, 0, buf.length, 0);
+        try { fs.fsyncSync(fd); } catch {}
+        fs.closeSync(fd);
+        fd = null;
+        let lastErr = null;
+        for (let i = 0; i < 4; i++) {
+          try {
+            fs.renameSync(tmp, targetPath);
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+            if (!e || (e.code !== 'EPERM' && e.code !== 'EBUSY' && e.code !== 'EACCES')) throw e;
+          }
+        }
+        if (lastErr) throw lastErr;
+      } catch (err) {
+        if (fd !== null) { try { fs.closeSync(fd); } catch {} }
+        try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+        throw err;
+      }
     }
 
     function sha256File(filePath) {
@@ -424,6 +458,7 @@
           ts: now,
         };
         lastLsFetchMs = now;
+        try { void syncCurrentAccountToVault(cachedLsData, false); } catch {}
         return cachedLsData;
       }
       return cachedLsData;
@@ -683,6 +718,333 @@
       return cachedUsagePayload;
     }
 
+    // --- Encrypted Local Account Vault & 1-Click Switcher (DPAPI via scripts/account_vault.ps1) ---
+    const VAULT_DIR = path.join(DATA_DIR, 'vault');
+    const ACCOUNTS_JSON = path.join(VAULT_DIR, 'accounts.json');
+    const PENDING_SWITCH_JSON = path.join(VAULT_DIR, 'pending_switch.json');
+    const VAULT_SCRIPT = path.join(PLUGIN_ROOT, 'scripts', 'account_vault.ps1');
+    const lastVaultSnapById = new Map();
+    let vaultQueue = Promise.resolve();
+    let vaultSwitchInFlight = false;
+    let repatchInFlight = false;
+
+    function withVaultLock(fn) {
+      const next = vaultQueue.then(() => fn(), () => fn());
+      vaultQueue = next.then(() => {}, () => {});
+      return next;
+    }
+
+    function readAccountsIndex() {
+      const data = readJsonFile(ACCOUNTS_JSON, { accounts: [] });
+      return Array.isArray(data && data.accounts) ? data.accounts : [];
+    }
+
+    function writeAccountsIndex(accounts) {
+      try {
+        if (!fs.existsSync(VAULT_DIR)) fs.mkdirSync(VAULT_DIR, { recursive: true });
+        writeFileAtomic(ACCOUNTS_JSON, JSON.stringify({ accounts }, null, 2));
+      } catch {}
+    }
+
+    function makeAccountId(email, name) {
+      const key = String(email || name || '').trim().toLowerCase();
+      if (!key) return '';
+      return crypto.createHash('sha256').update(key).digest('hex').slice(0, 16);
+    }
+
+    function quoteWinArg(arg) {
+      const s = String(arg);
+      if (s.length > 0 && !/[\s"&|<>^]/.test(s)) return s;
+      return `"${s.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+    }
+
+    function launchDetachedPsViaWmi(scriptPath, psArgs) {
+      // Launch OUTSIDE Antigravity's Windows Job Object via WMI Win32_Process.Create using -EncodedCommand
+      if (!fs.existsSync(scriptPath)) {
+        return Promise.resolve({ ok: false, error: `Script not found: ${path.basename(scriptPath)}` });
+      }
+      const argLine = [
+        '-NoProfile',
+        '-WindowStyle', 'Hidden',
+        '-ExecutionPolicy', 'Bypass',
+        '-File', scriptPath,
+        ...psArgs,
+      ].map(quoteWinArg).join(' ');
+      const innerCmd = `${quoteWinArg(POWERSHELL_EXE)} ${argLine}`;
+      const psEsc = innerCmd.replace(/'/g, "''");
+      const wmiScript = [
+        "$ErrorActionPreference = 'Stop'",
+        `$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '${psEsc}' }`,
+        'if ($null -eq $r -or $r.ReturnValue -ne 0) { [Console]::Error.WriteLine("WMI_CREATE_FAILED:" + ($r.ReturnValue)); exit 1 }',
+        'Write-Output ("PID:" + $r.ProcessId)',
+      ].join('; ');
+      const encoded = Buffer.from(wmiScript, 'utf16le').toString('base64');
+
+      return new Promise((resolve) => {
+        let settled = false;
+        const done = (res) => { if (!settled) { settled = true; resolve(res); } };
+        try {
+          const child = childProcess.spawn(POWERSHELL_EXE, ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+            windowsHide: true,
+          });
+          let out = '';
+          let err = '';
+          const timer = setTimeout(() => {
+            try { child.kill(); } catch {}
+            done({ ok: false, error: 'WMI launch timed out (12s)' });
+          }, 12000);
+          child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+          child.stderr.on('data', (d) => { err += d.toString('utf8'); });
+          child.on('close', (code) => {
+            clearTimeout(timer);
+            const m = out.match(/PID:(\d+)/);
+            if (code === 0 && m) {
+              done({ ok: true, pid: Number(m[1]) });
+            } else {
+              done({ ok: false, error: (err || out || `WMI exited with code ${code}`).trim() });
+            }
+          });
+          child.on('error', (e) => {
+            clearTimeout(timer);
+            done({ ok: false, error: String(e && e.message ? e.message : e) });
+          });
+        } catch (e) {
+          done({ ok: false, error: String(e && e.message ? e.message : e) });
+        }
+      });
+    }
+
+    function runVaultPs(args) {
+      return new Promise((resolve) => {
+        if (!fs.existsSync(VAULT_SCRIPT)) { resolve({ ok: false, error: 'vault script missing' }); return; }
+        let out = '';
+        let err = '';
+        let settled = false;
+        const done = (res) => { if (!settled) { settled = true; resolve(res); } };
+        try {
+          const child = childProcess.spawn(POWERSHELL_EXE, ['-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', VAULT_SCRIPT, ...args], {
+            windowsHide: true,
+          });
+          const timer = setTimeout(() => {
+            try { child.kill(); } catch {}
+            done({ ok: false, error: 'vault save timed out (15s)' });
+          }, 15000);
+          child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+          child.stderr.on('data', (d) => { err += d.toString('utf8'); });
+          child.on('close', (code) => {
+            clearTimeout(timer);
+            done({ ok: code === 0, code, out: out.trim(), err: err.trim() });
+          });
+          child.on('error', (e) => {
+            clearTimeout(timer);
+            done({ ok: false, error: String(e && e.message ? e.message : e) });
+          });
+        } catch (e) {
+          done({ ok: false, error: String(e && e.message ? e.message : e) });
+        }
+      });
+    }
+
+    function syncCurrentAccountToVault(lsData, forceSnapshot = false) {
+      return withVaultLock(async () => {
+        const d = lsData || cachedLsData;
+        if (!d || (!d.email && !d.name)) return { ok: false, error: 'No active account detected' };
+        const id = makeAccountId(d.email, d.name);
+        if (!id) return { ok: false, error: 'Invalid account identity' };
+        if (!fs.existsSync(VAULT_DIR)) {
+          try { fs.mkdirSync(VAULT_DIR, { recursive: true }); } catch {}
+        }
+        const vaultFile = path.join(VAULT_DIR, `${id}.bin`);
+        const now = Date.now();
+        const accounts = readAccountsIndex();
+        const idx = accounts.findIndex((a) => a && a.id === id);
+        const gem = (d.groups && d.groups.gemini) || {
+          remaining5hPct: d.remaining5hPct,
+          remainingWeeklyPct: d.remainingWeeklyPct,
+          reset5h: d.reset5h,
+          resetWeekly: d.resetWeekly,
+        };
+        const claude = (d.groups && d.groups.claude) || null;
+        const hasValidSnap = (() => {
+          try { return fs.existsSync(vaultFile) && fs.statSync(vaultFile).size > 64; } catch { return false; }
+        })();
+        const entry = {
+          id,
+          name: String(d.name || d.email || 'Account'),
+          email: String(d.email || ''),
+          tierName: String(d.tierName || d.planName || ''),
+          lastSeenAt: now,
+          hasSnapshot: hasValidSnap,
+          quotas: {
+            gem5h: gem.remaining5hPct != null ? Math.round(gem.remaining5hPct) : null,
+            gemWk: gem.remainingWeeklyPct != null ? Math.round(gem.remainingWeeklyPct) : null,
+            reset5h: gem.reset5h || null,
+            resetWk: gem.resetWeekly || null,
+            claude5h: claude && claude.remaining5hPct != null ? Math.round(claude.remaining5hPct) : null,
+            claudeWk: claude && claude.remainingWeeklyPct != null ? Math.round(claude.remainingWeeklyPct) : null,
+          },
+        };
+        if (idx >= 0) accounts[idx] = { ...accounts[idx], ...entry };
+        else accounts.push(entry);
+        writeAccountsIndex(accounts);
+
+        const lastSnap = lastVaultSnapById.get(id) || 0;
+        const needSnap = forceSnapshot || !hasValidSnap || (now - lastSnap > 15 * 60 * 1000);
+        if (needSnap) {
+          const saveArgs = ['-Action', 'save', '-VaultFile', vaultFile];
+          if (d.email) saveArgs.push('-ExpectedEmail', String(d.email));
+          const r = await runVaultPs(saveArgs);
+          const snapOk = r.ok && fs.existsSync(vaultFile) && (() => {
+            try { return fs.statSync(vaultFile).size > 64; } catch { return false; }
+          })();
+          if (snapOk) {
+            lastVaultSnapById.set(id, now);
+            const curList = readAccountsIndex();
+            const ci = curList.findIndex((a) => a && a.id === id);
+            if (ci >= 0) {
+              curList[ci].hasSnapshot = true;
+              curList[ci].snapshotAt = now;
+              writeAccountsIndex(curList);
+            }
+          }
+          return { ok: snapOk, id, error: snapOk ? '' : (r.out || r.err || r.error || 'save failed') };
+        }
+        return { ok: true, id };
+      });
+    }
+
+    function consumePendingSwitchNotice(activeId) {
+      try {
+        if (!fs.existsSync(PENDING_SWITCH_JSON)) return null;
+        const pending = readJsonFile(PENDING_SWITCH_JSON, null);
+        if (!pending || !pending.targetId) {
+          try { fs.unlinkSync(PENDING_SWITCH_JSON); } catch {}
+          return null;
+        }
+        const ageMs = Date.now() - Number(pending.createdAt || 0);
+        if (ageMs < 2500) return null;
+        if (ageMs > 5 * 60 * 1000) {
+          try { fs.unlinkSync(PENDING_SWITCH_JSON); } catch {}
+          return null;
+        }
+        // Wait while language_server is still booting after restart (up to 35s) instead of firing a false failure!
+        if (!activeId && ageMs < 35000) {
+          return null;
+        }
+        try { fs.unlinkSync(PENDING_SWITCH_JSON); } catch {}
+        if (activeId && activeId === pending.targetId) {
+          return { ok: true, message: `Переключено на ${pending.targetName || 'аккаунт'}` };
+        }
+        return {
+          ok: false,
+          message: `Не удалось войти в ${pending.targetName || 'аккаунт'} (токен мог протухнуть — нажми «+ Акк» и войди 1 раз)`,
+        };
+      } catch {
+        return null;
+      }
+    }
+
+    async function getAccountsList() {
+      const ls = await fetchNativeLsQuotas(false);
+      if (ls && (ls.email || ls.name)) {
+        await syncCurrentAccountToVault(ls, false);
+      }
+      const activeId = ls ? makeAccountId(ls.email, ls.name) : '';
+      const switchNotice = consumePendingSwitchNotice(activeId);
+      const accounts = readAccountsIndex()
+        .map((a) => {
+          const vf = path.join(VAULT_DIR, `${a.id}.bin`);
+          let hasSnap = false;
+          try { hasSnap = fs.existsSync(vf) && fs.statSync(vf).size > 64; } catch {}
+          return {
+            ...a,
+            hasSnapshot: hasSnap,
+            isActive: a.id === activeId,
+          };
+        })
+        .sort((a, b) => {
+          if (a.isActive && !b.isActive) return -1;
+          if (!a.isActive && b.isActive) return 1;
+          return Number(b.lastSeenAt || 0) - Number(a.lastSeenAt || 0);
+        });
+      return { ok: true, activeId, accounts, switchNotice };
+    }
+
+    async function switchVaultAccount(targetId) {
+      if (vaultSwitchInFlight) {
+        return { ok: false, error: 'Переключение уже выполняется...' };
+      }
+      const safeId = String(targetId || '').replace(/[^a-f0-9]/gi, '');
+      if (!safeId) return { ok: false, error: 'Invalid account id' };
+      const targetFile = path.join(VAULT_DIR, `${safeId}.bin`);
+      let validFile = false;
+      try { validFile = fs.existsSync(targetFile) && fs.statSync(targetFile).size > 64; } catch {}
+      if (!validFile) {
+        return { ok: false, error: 'Нет рабочего снапшота для этого аккаунта' };
+      }
+      vaultSwitchInFlight = true;
+      try {
+        // Save fresh snapshot of current account before switching away (awaited under vault lock!)
+        const ls = await fetchNativeLsQuotas(true);
+        if (ls && (ls.email || ls.name)) {
+          await syncCurrentAccountToVault(ls, true);
+        }
+        const targetMeta = readAccountsIndex().find((a) => a && a.id === safeId);
+        try {
+          writeFileAtomic(PENDING_SWITCH_JSON, JSON.stringify({
+            targetId: safeId,
+            targetName: (targetMeta && targetMeta.name) || safeId,
+            createdAt: Date.now(),
+          }));
+        } catch {}
+        const res = await launchDetachedPsViaWmi(VAULT_SCRIPT, ['-Action', 'switch', '-VaultFile', targetFile, '-RestartDelaySeconds', '1']);
+        if (!res.ok) {
+          try { if (fs.existsSync(PENDING_SWITCH_JSON)) fs.unlinkSync(PENDING_SWITCH_JSON); } catch {}
+          vaultSwitchInFlight = false;
+        }
+        return res;
+      } catch (err) {
+        vaultSwitchInFlight = false;
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    async function addNewVaultAccount() {
+      if (vaultSwitchInFlight) {
+        return { ok: false, error: 'Операция с аккаунтом уже выполняется...' };
+      }
+      vaultSwitchInFlight = true;
+      try {
+        // Save current account first, then locally clear credential WITHOUT calling Google OAuth revoke!
+        const ls = await fetchNativeLsQuotas(true);
+        if (ls && (ls.email || ls.name)) {
+          await syncCurrentAccountToVault(ls, true);
+        }
+        const res = await launchDetachedPsViaWmi(VAULT_SCRIPT, ['-Action', 'add-new', '-RestartDelaySeconds', '1']);
+        if (!res.ok) vaultSwitchInFlight = false;
+        return res;
+      } catch (err) {
+        vaultSwitchInFlight = false;
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    function deleteVaultAccount(targetId) {
+      return withVaultLock(async () => {
+        const safeId = String(targetId || '').replace(/[^a-f0-9]/gi, '');
+        if (!safeId) return { ok: false, error: 'Invalid account id' };
+        const accounts = readAccountsIndex().filter((a) => a && a.id !== safeId);
+        writeAccountsIndex(accounts);
+        try {
+          const vf = path.join(VAULT_DIR, `${safeId}.bin`);
+          if (fs.existsSync(vf)) fs.unlinkSync(vf);
+        } catch (err) {
+          return { ok: false, error: String(err && err.message ? err.message : err) };
+        }
+        return { ok: true };
+      });
+    }
+
     // --- Live In-Chat Thoughts Reader + Cached RU Translator ---
     const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
     const ruTransCache = new Map();
@@ -907,10 +1269,38 @@
         const rawThoughts = [];
         const rawActions = [];
         let liveFocus = '';
+        let errorCount = 0;
+        let startedAtMs = 0;
+        if (lastUserIdx >= 0 && entries[lastUserIdx] && entries[lastUserIdx].created_at) {
+          const parsedStart = Date.parse(String(entries[lastUserIdx].created_at));
+          if (Number.isFinite(parsedStart)) startedAtMs = parsedStart;
+        }
+        const shortPath = (fp) => {
+          const clean = String(fp || '').replace(/\\/g, '/').trim();
+          if (!clean) return '';
+          const parts = clean.split('/').filter(Boolean);
+          return parts.length > 3 ? `.../${parts.slice(-3).join('/')}` : clean;
+        };
         const startIdx = lastUserIdx >= 0 ? lastUserIdx + 1 : Math.max(0, entries.length - 25);
         for (let i = startIdx; i < entries.length; i++) {
           const e = entries[i];
-          if (!e || e.type !== 'PLANNER_RESPONSE') continue;
+          if (!e) continue;
+          if (!startedAtMs && e.created_at) {
+            const ps = Date.parse(String(e.created_at));
+            if (Number.isFinite(ps)) startedAtMs = ps;
+          }
+          if (e.type !== 'PLANNER_RESPONSE') {
+            const stStr = String(e.status || '').toUpperCase();
+            const cStr = typeof e.content === 'string' ? e.content : '';
+            if (
+              stStr === 'ERROR' || stStr === 'FAILED' ||
+              /Command exited with code [1-9]\d*/i.test(cStr) ||
+              /^\s*(Error|SyntaxError|TypeError|ReferenceError):/m.test(cStr)
+            ) {
+              errorCount++;
+            }
+            continue;
+          }
           const txt = typeof e.thinking === 'string' ? e.thinking.trim() : '';
           if (txt) {
             rawThoughts.push({
@@ -933,26 +1323,33 @@
               if (nm === 'read_file') {
                 const p = unquoteArg(args.Path);
                 const base = p ? path.basename(p) : 'файл';
-                act = { kind: 'read', verb: 'Читаю', target: base };
+                const sl = args.StartLine != null ? Number(args.StartLine) : 0;
+                const el = args.EndLine != null ? Number(args.EndLine) : 0;
+                const range = (sl && el) ? ` · L${sl}-${el}` : (sl ? ` · L${sl}+` : '');
+                act = { kind: 'read', verb: 'Читаю', target: base, detail: `${shortPath(p) || base}${range}` };
               } else if (nm === 'edit_file') {
                 const p = unquoteArg(args.Path);
                 const base = p ? path.basename(p) : 'файл';
-                act = { kind: 'edit', verb: 'Правлю', target: base };
+                const nEdits = Array.isArray(args.Edits) ? args.Edits.length : 1;
+                act = { kind: 'edit', verb: 'Правлю', target: base, detail: `${shortPath(p) || base} · ${nEdits} ${nEdits === 1 ? 'правка' : (nEdits < 5 ? 'правки' : 'правок')}` };
               } else if (nm === 'write_file') {
                 const p = unquoteArg(args.Path);
                 const base = p ? path.basename(p) : 'файл';
-                act = { kind: 'write', verb: 'Пишу', target: base };
+                act = { kind: 'write', verb: 'Пишу', target: base, detail: `${shortPath(p) || base} · запись файла` };
               } else if (nm === 'run_command') {
                 const sum = unquoteArg(args.toolSummary) || 'команду';
-                act = { kind: 'cmd', verb: 'Запуск', target: sum.slice(0, 38) };
+                const cmd = unquoteArg(args.CommandLine);
+                act = { kind: 'cmd', verb: 'Запуск', target: sum.slice(0, 38), detail: cmd ? cmd.slice(0, 150) : sum };
               } else if (nm === 'search_web') {
                 const q = unquoteArg(args.query) || 'поиск';
-                act = { kind: 'web', verb: 'Ищу', target: q.slice(0, 34) };
+                act = { kind: 'web', verb: 'Ищу', target: q.slice(0, 34), detail: q.slice(0, 140) };
               }
               if (act) {
                 const lastA = rawActions[rawActions.length - 1];
                 if (!lastA || lastA.kind !== act.kind || lastA.target !== act.target) {
                   rawActions.push(act);
+                } else if (act.detail) {
+                  lastA.detail = act.detail;
                 }
               }
             }
@@ -979,6 +1376,8 @@
           thoughts,
           actions: rawActions.slice(-6),
           liveFocus,
+          startedAt: startedAtMs || Math.round(st.mtimeMs),
+          errorCount,
           updatedAt: Math.round(st.mtimeMs),
         };
         const hasUntranslated = wantRu && thoughts.some((t) => {
@@ -1324,26 +1723,18 @@
       }
     }
 
-    function launchDetachedRepatch() {
+    async function launchDetachedRepatch() {
+      if (repatchInFlight) {
+        return { ok: false, error: 'Repatch already scheduled' };
+      }
+      repatchInFlight = true;
       try {
         const script = path.join(PLUGIN_ROOT, 'scripts', 'reapply.ps1');
-        if (!fs.existsSync(script)) {
-          return { ok: false, error: 'scripts/reapply.ps1 not found' };
-        }
-        const child = childProcess.spawn('powershell.exe', [
-          '-NoProfile',
-          '-ExecutionPolicy', 'Bypass',
-          '-WindowStyle', 'Hidden',
-          '-File', script,
-          '-Delay',
-        ], {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-        });
-        child.unref();
-        return { ok: true };
+        const res = await launchDetachedPsViaWmi(script, ['-Delay']);
+        if (!res.ok) repatchInFlight = false;
+        return res;
       } catch (err) {
+        repatchInFlight = false;
         return { ok: false, error: String(err && err.message ? err.message : err) };
       }
     }
@@ -1518,6 +1909,16 @@
       });
 
       ipcMain.handle('liquid-bg:get-usage', (_ev, opts) => collectUsageTelemetry(opts));
+      ipcMain.handle('liquid-bg:get-accounts', () => getAccountsList());
+      ipcMain.handle('liquid-bg:save-current-account', async () => {
+        const ls = await fetchNativeLsQuotas(true);
+        const r = await syncCurrentAccountToVault(ls, true);
+        const list = await getAccountsList();
+        return { ...list, ...r, ok: Boolean(r && r.ok) };
+      });
+      ipcMain.handle('liquid-bg:switch-account', (_ev, id) => switchVaultAccount(id));
+      ipcMain.handle('liquid-bg:add-new-account', () => addNewVaultAccount());
+      ipcMain.handle('liquid-bg:delete-account', (_ev, id) => deleteVaultAccount(id));
       ipcMain.handle('liquid-bg:get-live-thoughts', (_ev, opts) => getLiveThoughts(opts));
       ipcMain.handle('liquid-bg:load-effort-slider', () => loadEffortSliderCode());
       ipcMain.handle('liquid-bg:check-effort-update', () => checkEffortSliderUpdate());
@@ -1633,6 +2034,8 @@
               broadcastState();
             }
           }
+        } catch {}
+        try {
           if (fs.existsSync(RELOAD_TRIGGER_PATH)) {
             const rst = fs.statSync(RELOAD_TRIGGER_PATH);
             if (rst.mtimeMs !== lastReloadMtime) {

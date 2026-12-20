@@ -1,10 +1,7 @@
-/* __LOCAL_HM_ASSETS_START__ */
-  const LOCAL_HM_ASSETS = null;
-  /* __LOCAL_HM_ASSETS_END__ */
 (() => {
   if (window.__agLiquidBgClientActive) return;
   window.__agLiquidBgClientActive = true;
-  window.__AG_LIQUID_BG_VER__ = '2.9.1';
+  window.__AG_LIQUID_BG_VER__ = '3.2.2';
 
   const api = window.__agLiquidBg;
   if (!api) return;
@@ -478,9 +475,9 @@
   function playKeySound(kind = 'key', rawKey = '') {
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
-    const pack = cfg.soundPack || 'velvet';
+    const pack = cfg.soundPack || 'thock';
     if (pack === 'off') return;
-    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.24)));
+    const vol = Math.max(0, Math.min(1, Number(cfg.soundVolume ?? 0.34)));
     if (vol <= 0.01) return;
 
     const nowMs = performance.now();
@@ -1248,7 +1245,20 @@
 
     const fab = document.getElementById(FAB_ID);
     if (fab) {
-      fab.classList.toggle('compact', !showName || Boolean(cfg && cfg.fabCompact));
+      const isIsland = !cfg || cfg.dynamicIsland !== false;
+      fab.classList.toggle('island-mode', isIsland);
+      const hasIslandPos = Boolean(isIsland && cfg && cfg.islandPos && typeof cfg.islandPos.x === 'number');
+      fab.classList.toggle('island-moved', hasIslandPos);
+      if (isIsland && !hasIslandPos && !fab.classList.contains('dragging')) {
+        fab.style.left = '';
+        fab.style.top = '';
+        fab.style.right = '';
+        fab.style.bottom = '';
+        scheduleIslandSmartCenter();
+      } else if (hasIslandPos && !fab.classList.contains('dragging')) {
+        applySavedPos(fab, cfg.islandPos, true);
+      }
+      fab.classList.toggle('compact', !isIsland && (!showName || Boolean(cfg && cfg.fabCompact)));
       const subText = isFocus ? 'FOCUS' : (maskDef ? maskDef.label : 'MIAMI');
       const dotCls = isFocus ? 'focus' : (isBusy ? 'busy' : '');
 
@@ -1266,6 +1276,18 @@
             <span class="hm-fab-user"></span>
             <span class="hm-fab-sub"></span>
           </span>
+          <span class="hm-fab-wave" aria-hidden="true">
+            <i style="--h:0.32;--c:#38bdf8"></i>
+            <i style="--h:0.62;--c:#22d3ee"></i>
+            <i style="--h:0.95;--c:#00f5ff"></i>
+            <i style="--h:0.74;--c:#60a5fa"></i>
+            <i style="--h:0.46;--c:#818cf8"></i>
+            <i style="--h:0.36;--c:#a855f7"></i>
+            <i style="--h:0.84;--c:#ec4899"></i>
+            <i style="--h:0.64;--c:#f472b6"></i>
+            <i style="--h:0.34;--c:#ff2a85"></i>
+          </span>
+          <span class="hm-fab-status-orb"></span>
           <span class="hm-fab-quick">
             <button class="hm-fab-qbtn" data-qact="ost" title="OST Play/Pause"></button>
             <button class="hm-fab-qbtn" data-qact="focus" title="Focus Mode (Ctrl+Shift+H)">
@@ -1287,6 +1309,9 @@
           });
         });
       }
+      const orbEl = fab.querySelector('.hm-fab-status-orb');
+      if (orbEl) orbEl.className = `hm-fab-status-orb ${dotCls}`;
+      fab.classList.toggle('ost-live', Boolean(ostPlaying));
 
       const imgEl = fab.querySelector('.hm-fab-mask');
       if (imgEl instanceof HTMLImageElement) {
@@ -1609,18 +1634,28 @@
 
   function startAudioVisualizer() {
     if (ostVisRaf || !ostAnalyser || !ostFreqData) return;
-    const step = () => {
+    let lastVisFrameTs = 0;
+    const step = (nowTs) => {
       ostVisRaf = 0;
       const cfg = currentState && currentState.config;
       const edgeEl = document.getElementById('ag-lbg-audio-edge');
+      const rootLayer = document.getElementById(ROOT_ID);
       if (!ostPlaying || !ostAnalyser || document.hidden || !cfg || !cfg.enabled) {
         setHotBassVars(0, 0);
-        document.documentElement.style.setProperty('--lbg-mid', '0');
-        document.documentElement.style.setProperty('--lbg-high', '0');
-        document.documentElement.style.setProperty('--lbg-music-hue', '0deg');
+        if (rootLayer) {
+          rootLayer.style.setProperty('--lbg-mid', '0');
+          rootLayer.style.setProperty('--lbg-high', '0');
+          rootLayer.style.setProperty('--lbg-music-hue', '0deg');
+        }
         if (edgeEl) edgeEl.classList.remove('active');
         return;
       }
+      // Cap visualizer DOM/CSS updates to ~30fps so main UI stays locked at 144Hz
+      if (nowTs - lastVisFrameTs < 32) {
+        ostVisRaf = requestAnimationFrame(step);
+        return;
+      }
+      lastVisFrameTs = nowTs;
       ostAnalyser.getByteFrequencyData(ostFreqData);
       let bassSum = 0;
       let midSum = 0;
@@ -1634,24 +1669,35 @@
 
       if (cfg.audioReactive !== false) {
         const bassNorm = (cfg.beatPulseEnabled !== false && !cfg.focusMode)
-        ? Math.min(1, Math.max(0, (bass - 0.12) * 1.45))
-        : 0;
-      setHotBassVars(bass, bassNorm);
-        document.documentElement.style.setProperty('--lbg-mid', mid.toFixed(3));
-        document.documentElement.style.setProperty('--lbg-high', high.toFixed(3));
-        const hue = ((mid - high) * 28).toFixed(1);
-        document.documentElement.style.setProperty('--lbg-music-hue', `${hue}deg`);
+          ? Math.min(1, Math.max(0, (bass - 0.12) * 1.45))
+          : 0;
+        setHotBassVars(bass, bassNorm);
+        if (rootLayer) {
+          rootLayer.style.setProperty('--lbg-mid', mid.toFixed(3));
+          rootLayer.style.setProperty('--lbg-high', high.toFixed(3));
+          const hue = ((mid - high) * 28).toFixed(1);
+          rootLayer.style.setProperty('--lbg-music-hue', `${hue}deg`);
+        }
 
         // Organic bass kick bloom on background fluid canvas
-        const now = performance.now();
-        if (bass > 0.62 && now - lastBeatSplashTs > 460 && (cfg.trailMode || 'fluid') !== 'off') {
-          lastBeatSplashTs = now;
+        if (bass > 0.62 && nowTs - lastBeatSplashTs > 460 && (cfg.trailMode || 'fluid') !== 'off') {
+          lastBeatSplashTs = nowTs;
           const vw = window.innerWidth || 1280;
           const vh = window.innerHeight || 800;
           addFluidSplash(vw * (0.2 + Math.random() * 0.6), vh * (0.2 + Math.random() * 0.6), (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 14, 1.25);
         }
       }
 
+      // Live 9-bar wave inside Dynamic Island when OST is playing
+      const fabWave = document.querySelector('#ag-liquid-bg-fab.island-mode .hm-fab-wave');
+      if (fabWave) {
+        const wBars = fabWave.children;
+        for (let i = 0; i < wBars.length; i++) {
+          const bin = Math.min(ostFreqData.length - 1, Math.floor(i * 3.2));
+          const val = (ostFreqData[bin] || 0) / 255;
+          wBars[i].style.transform = `scaleY(${Math.max(0.24, Math.min(1.15, val * 1.15)).toFixed(2)})`;
+        }
+      }
       // Live 12-bar spectrum inside floating mini-player + 24-band bottom audio-reactive edge horizon
       const mp = document.getElementById(MINI_PLAYER_ID);
       if (mp && mp.classList.contains('visible')) {
@@ -1676,7 +1722,6 @@
           }
         }
       }
-      syncOstSeekBars();
 
       ostVisRaf = requestAnimationFrame(step);
     };
@@ -2038,31 +2083,36 @@
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       }
 
-      /* Freeze offscreen historical chat turns completely so 50+ past messages (hundreds of 3D bold/heading animations!) consume 0 GPU & 0 VRAM! */
+      /* Clean text selection over multi-layer Hotline 3D text-shadow & liquid gradient fills */
+      html.ag-lbg-enabled ::selection {
+        background: rgba(0, 245, 255, 0.28) !important;
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+        -webkit-text-stroke: 0 transparent !important;
+        text-shadow: none !important;
+      }
+
+      /* Isolate chat turns cleanly without scroll-height jumps or broken drag-selection */
       html.ag-lbg-enabled [data-testid="agent-response"] {
-        content-visibility: auto;
-        contain-intrinsic-size: auto 320px;
+        contain: layout style;
       }
 
       /* REAL Chat & Composer Font Scaling (14px - 26px) + Dynamic Living Readability */
       html.ag-lbg-enabled [data-ag-lbg-chat-text="1"],
-      html.ag-lbg-enabled main p,
-      html.ag-lbg-enabled main li,
-      html.ag-lbg-enabled main blockquote,
-      html.ag-lbg-enabled article p,
-      html.ag-lbg-enabled article li,
+      html.ag-lbg-enabled [data-testid="agent-response"] p,
+      html.ag-lbg-enabled [data-testid="agent-response"] li,
+      html.ag-lbg-enabled [data-testid="agent-response"] blockquote,
       html.ag-lbg-enabled [class*="prose"] p,
       html.ag-lbg-enabled [class*="prose"] li,
       html.ag-lbg-enabled [class*="markdown"] p,
       html.ag-lbg-enabled [class*="markdown"] li,
-      html.ag-lbg-enabled textarea,
-      html.ag-lbg-enabled [contenteditable="true"] {
+      html.ag-lbg-enabled .ag-lbg-composer-card textarea,
+      html.ag-lbg-enabled .ag-lbg-composer-card [contenteditable="true"] {
         font-size: var(--lbg-chat-font) !important;
         line-height: 1.62 !important;
         letter-spacing: 0.01em;
         color: rgba(244, 247, 255, 0.96);
         text-shadow: 0 1px 8px rgba(0, 0, 0, 0.82), 0 0 2px rgba(0, 0, 0, 0.9);
-        transition: text-shadow 0.25s ease, color 0.25s ease, border-color 0.25s ease;
       }
 
       html.ag-lbg-enabled [data-ag-lbg-chat-text="1"]:hover {
@@ -2162,10 +2212,10 @@
         box-shadow: none !important;
       }
 
-      /* Compact Apple Liquid Glass pills for Hook Json PreInvocation, live focus/tool-group bar & Worked-for rows (zero breakage, full click-to-expand!) */
+      /* Compact Apple Liquid Glass pills for collapsed Hook Json, tool-group & Worked-for rows (never clips expanded lists!) */
       html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="worked-for-collapsible"],
       html.ag-lbg-enabled.ag-lbg-compact-meta [data-ag-lbg-chat-bar="1"],
-      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) {
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):not(:has([aria-expanded="true"])) {
         display: inline-flex !important;
         width: auto !important;
         max-width: 100% !important;
@@ -2173,18 +2223,18 @@
         min-height: 24px !important;
         border-radius: 999px !important;
         font-size: 11px !important;
-        opacity: 0.66;
+        opacity: 0.72;
         background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
         border: 1px solid rgba(255, 255, 255, 0.16) !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
       }
       html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="worked-for-collapsible"]:hover,
       html.ag-lbg-enabled.ag-lbg-compact-meta [data-ag-lbg-chat-bar="1"]:hover,
-      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):hover {
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):not(:has([aria-expanded="true"])):hover {
         opacity: 1;
       }
-      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) > button,
-      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) > div {
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):not(:has([aria-expanded="true"])) > button,
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):not(:has([aria-expanded="true"])) > div {
         padding: 0 !important;
         width: auto !important;
       }
@@ -2332,18 +2382,22 @@
       html.ag-lbg-enabled [data-testid="changed-files-card-review"],
       html.ag-lbg-enabled .files-changed-header button,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button {
-        background: linear-gradient(135deg, rgba(0, 245, 255, 0.14), rgba(255, 42, 133, 0.14)) !important;
-        border: 1px solid rgba(255, 255, 255, 0.20) !important;
-        border-radius: 8px !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
-        transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        border-radius: 9px !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 3px 10px rgba(0, 0, 0, 0.22) !important;
+        transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease !important;
       }
       html.ag-lbg-enabled [data-testid="changed-files-card-review"]:hover,
       html.ag-lbg-enabled .files-changed-header button:hover,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button:hover {
-        background: linear-gradient(135deg, rgba(0, 245, 255, 0.26), rgba(255, 42, 133, 0.26)) !important;
-        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 65%, #fff) !important;
-        box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent) !important;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(0, 245, 255, 0.14) 100%) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 70%, #fff) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, transparent) !important;
+        transform: translateY(-0.5px);
       }
 
       html.ag-lbg-enabled [data-ag-lbg-chat-text="1"][data-ag-lbg-heading="1"] {
@@ -2380,7 +2434,7 @@
           0 2px 10px rgba(0, 0, 0, 0.88);
       }
 
-      /* Outer heading keeps a rock-solid stationary neon laser bar (::after) when ag-lbg-hotline-underline is ON! */
+      /* Outer heading keeps a rock-solid neon underline (::after) without killing .ag-lbg-h3d animations! */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
         position: relative !important;
         display: inline-block !important;
@@ -2388,8 +2442,6 @@
         padding: 0 6px 4px 1px;
         background: none !important;
         background-image: none !important;
-        animation: none !important;
-        transform: none !important;
         perspective: 620px;
       }
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
@@ -2551,22 +2603,18 @@
           0 0 16px rgba(0, 245, 255, 0.54) !important;
       }
 
-      /* Chat bold phrases & lead-in titles: sculpted 3D Hotline Miami float, mathematically bounded inside its box (zero left/right overlap!) */
+      /* Chat bold phrases & lead-in titles: crisp inline Hotline Miami 3D depth (clean text selection, zero skewed rects!) */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b {
         position: relative;
-        display: inline-block;
-        max-width: 100%;
-        vertical-align: top;
-        transform-origin: 50% 55%;
-        margin: 0 3px 0 1px;
+        display: inline;
         color: #fff2ff !important;
         -webkit-text-fill-color: #fff2ff !important;
         font-weight: 850 !important;
         letter-spacing: 0.02em;
         background: none !important;
         background-image: none !important;
-        padding: 0 2px;
+        padding: 0 1px;
         -webkit-text-stroke: 0.42px rgba(24, 6, 40, 0.90);
         text-shadow:
           -0.8px -0.8px 0 rgba(126, 249, 255, 0.82),
@@ -2575,7 +2623,6 @@
           2.4px 3.1px 0 #4c1d95,
           3.2px 4.1px 0 #1a0630,
           0 0 14px rgba(255, 42, 133, 0.38);
-        transition: color 0.16s ease, text-shadow 0.2s ease;
       }
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-testid="agent-response"]:nth-last-of-type(-n+3) [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-testid="agent-response"]:nth-last-of-type(-n+3) [data-ag-lbg-chat-text="1"] b,
@@ -2782,9 +2829,7 @@
       html.ag-lbg-enabled [role="tooltip"],
       html.ag-lbg-enabled [role="menu"],
       html.ag-lbg-enabled [role="listbox"],
-      html.ag-lbg-enabled [role="tooltip"],
-      html.ag-lbg-enabled [data-radix-popper-content-wrapper] > *,
-      html.ag-lbg-enabled [data-radix-popper-content-wrapper] [data-side],
+      html.ag-lbg-enabled [data-radix-popper-content-wrapper] > [data-side],
       html.ag-lbg-enabled [data-floating-ui-portal] > div,
       html.ag-lbg-enabled [data-ag-lbg-popover="1"] {
         background: linear-gradient(145deg, rgba(16, 20, 38, 0.62) 0%, rgba(30, 14, 48, 0.68) 100%) !important;
@@ -2798,7 +2843,7 @@
         color: #f4f7ff !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-popover="1"] > *,
-      html.ag-lbg-enabled [data-radix-popper-content-wrapper] > * > *,
+      html.ag-lbg-enabled [data-radix-popper-content-wrapper] > [data-side] > *,
       html.ag-lbg-enabled [data-floating-ui-portal] > div > *,
       html.ag-lbg-enabled [role="tooltip"] > * {
         background-color: transparent !important;
@@ -2810,11 +2855,6 @@
         color: color-mix(in srgb, var(--hm-c2, #00f5ff) 86%, #ffffff) !important;
         filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hm-c2, #00f5ff) 45%, transparent)) !important;
         flex-shrink: 0 !important;
-      }
-      html.ag-lbg-enabled [data-ag-lbg-popover="1"] [class*="text-"],
-      html.ag-lbg-enabled [role="tooltip"] [class*="text-"] {
-        color: rgba(236, 244, 255, 0.88) !important;
-        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
       }
 
       /* Sidebar Iridescent Sections — razor-sharp luminous text + clean dot accent + glass icon buttons (zero CPU repaint!) */
@@ -3184,7 +3224,13 @@
         --lbg-chaos-hue: 0deg;
         --lbg-shake-px: 1.8px;
       }
-      html.ag-lbg-paused * {
+      /* Pause ONLY infinite ambient animations when hidden — never freeze one-shot entrances (.lbg-th-act/.lbg-th-item) at opacity:0! */
+      html.ag-lbg-paused #ag-liquid-bg-root *,
+      html.ag-lbg-paused .hm-fab-ring,
+      html.ag-lbg-paused .hm-fab-mask,
+      html.ag-lbg-paused .lbg-th-portrait img,
+      html.ag-lbg-paused .lbg-th-phasebar > i,
+      html.ag-lbg-paused .ag-lbg-h3d {
         animation-play-state: paused !important;
       }
       html.ag-lbg-enabled #ag-lbg-orbs {
@@ -3526,10 +3572,13 @@
       }
       .hm-vhs-band {
         position: absolute;
-        left: 0; right: 0;
+        left: 0; right: 0; top: 0;
         height: 22%;
         background: linear-gradient(180deg, transparent, rgba(0, 245, 255, 0.18), rgba(255, 42, 133, 0.24), transparent);
         filter: blur(2px);
+        transform: translate3d(0, -120%, 0);
+      }
+      #ag-lbg-hm-vhs.active .hm-vhs-band {
         animation: agLbgVhsTrack 0.44s linear infinite;
       }
       .hm-vhs-stamp {
@@ -3554,11 +3603,11 @@
         100% { opacity: 0; }
       }
       @keyframes agLbgVhsTrack {
-        0% { top: -24%; }
-        100% { top: 112%; }
+        0% { transform: translate3d(0, -120%, 0); }
+        100% { transform: translate3d(0, 520%, 0); }
       }
 
-      /* STAGE CLEAR Compact Corner Glass Chip (never overlaps chat text!) */
+      /* STAGE CLEAR Compact Corner Glass Chip (backdrop-filter ONLY when active -> 0 idle GPU!) */
       #ag-lbg-hm-stage {
         position: fixed;
         top: 46px;
@@ -3571,14 +3620,14 @@
         padding: 6px 13px;
         border-radius: 999px;
         background: linear-gradient(135deg, rgba(16, 20, 40, 0.68), rgba(34, 14, 52, 0.72));
-        backdrop-filter: blur(18px) saturate(1.9);
-        -webkit-backdrop-filter: blur(18px) saturate(1.9);
         border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(255, 255, 255, 0.25));
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 18px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
         opacity: 0;
         transform: translate3d(26px, 0, 0) scale(0.94);
       }
       #ag-lbg-hm-stage.active {
+        backdrop-filter: blur(18px) saturate(1.9);
+        -webkit-backdrop-filter: blur(18px) saturate(1.9);
         animation: agLbgStageClear 2.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       }
       .hm-stage-dot {
@@ -3661,6 +3710,8 @@
         user-select: none; -webkit-app-region: no-drag;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
+      #ag-liquid-bg-fab .hm-fab-wave,
+      #ag-liquid-bg-fab .hm-fab-status-orb { display: none; }
       #ag-liquid-bg-fab.compact { padding: 5px; width: 46px; justify-content: center; gap: 0; }
       #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; translate: 0px 0px !important; opacity: 1 !important; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent); }
       #ag-liquid-bg-fab.lbg-dodge-ghost:not(:hover):not(.dragging),
@@ -3749,10 +3800,32 @@
       #ag-lbg-inline-quota * { box-sizing: border-box; }
       .lbg-iq-slot {
         display: inline-flex;
-        align-items: center;
-        gap: 4px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
         white-space: nowrap;
       }
+      .lbg-iq-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .lbg-iq-bar {
+        width: 34px;
+        height: 2.5px;
+        border-radius: 99px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+      }
+      .lbg-iq-bar > i {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .lbg-iq-bar.ok > i { background: linear-gradient(90deg, #38bdf8, #a5f3fc); box-shadow: 0 0 6px rgba(56, 189, 248, 0.65); }
+      .lbg-iq-bar.mid > i { background: linear-gradient(90deg, #fbbf24, #fde68a); box-shadow: 0 0 6px rgba(251, 191, 36, 0.65); }
+      .lbg-iq-bar.low > i { background: linear-gradient(90deg, #ff2a85, #fda4af); box-shadow: 0 0 6px rgba(255, 42, 133, 0.72); }
       .lbg-iq-lbl {
         font-size: 10px;
         font-weight: 600;
@@ -3951,23 +4024,216 @@
       .lbg-th-head:hover { opacity: 1; }
       .lbg-th-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
       .lbg-th-portrait {
-        width: 22px; height: 22px; flex-shrink: 0;
+        width: 28px; height: 28px; flex-shrink: 0;
         display: inline-flex; align-items: center; justify-content: center;
         background: transparent; border: none; box-shadow: none;
+        cursor: pointer; will-change: transform;
       }
       .lbg-th-portrait img {
-        width: 21px; height: 21px; object-fit: contain; image-rendering: pixelated;
-        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hm-c1, #ff2a85) 65%, transparent)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+        width: 27px; height: 27px; object-fit: contain; image-rendering: pixelated;
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hm-c1, #ff2a85) 68%, transparent)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+        animation: agLbgMaskIdle 3.2s ease-in-out infinite;
+        transform-origin: 50% 78%;
+        will-change: transform;
+        transition: filter 0.18s ease;
+      }
+      .lbg-th-portrait:hover img {
+        filter: drop-shadow(0 0 9px #00f5ff) drop-shadow(0 0 11px rgba(255, 42, 133, 0.82));
       }
       #ag-lbg-chat-thoughts.is-live .lbg-th-portrait img {
-        animation: agLbgSpeakerBob 1.35s ease-in-out infinite;
+        filter: drop-shadow(0 0 8px #ff2a85) drop-shadow(0 0 10px rgba(0, 245, 255, 0.55));
+        animation: agLbgMaskTalk 0.72s cubic-bezier(0.35, 0.05, 0.25, 1) infinite;
       }
       .lbg-th-portrait.glitch img {
-        animation: agLbgFabGlitch 0.38s steps(3) !important;
+        animation: agLbgFabGlitch 0.38s steps(3) both !important;
       }
-      @keyframes agLbgSpeakerBob {
-        0%, 100% { transform: translateY(0) rotate(-4deg) scale(1); }
-        50% { transform: translateY(-2px) rotate(4deg) scale(1.09); }
+      .lbg-th-portrait.react-err img {
+        animation: agLbgMaskShake 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+        filter: drop-shadow(0 0 10px #ff1e42) drop-shadow(0 0 14px rgba(255, 30, 66, 0.85)) !important;
+      }
+      .lbg-th-portrait.react-win img {
+        animation: agLbgMaskWin 0.78s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+        filter: drop-shadow(0 0 10px #34d399) drop-shadow(0 0 14px rgba(0, 245, 255, 0.8)) !important;
+      }
+      @keyframes agLbgMaskShake {
+        0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+        15% { transform: translate(-4px, -1px) rotate(-14deg) scale(1.16); }
+        30% { transform: translate(4px, 1px) rotate(14deg) scale(1.16); }
+        45% { transform: translate(-3px, -2px) rotate(-11deg) scale(1.12); }
+        60% { transform: translate(3px, 1px) rotate(10deg) scale(1.1); }
+        78% { transform: translate(-2px, 0) rotate(-5deg) scale(1.04); }
+      }
+      @keyframes agLbgMaskWin {
+        0% { transform: translateY(0) rotate(0deg) scale(1); }
+        30% { transform: translateY(-6px) rotate(-8deg) scale(1.2); }
+        58% { transform: translateY(1px) rotate(6deg) scale(0.95); }
+        78% { transform: translateY(-2px) rotate(-2deg) scale(1.06); }
+        100% { transform: translateY(0) rotate(0deg) scale(1); }
+      }
+      .lbg-th-timer {
+        font-family: "Consolas", "Cascadia Mono", monospace;
+        font-size: 10.5px; font-weight: 900; font-style: italic; letter-spacing: 0.06em;
+        color: #ffbe0b;
+        padding: 1px 7px; border-radius: 999px;
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.22), rgba(255, 190, 11, 0.16));
+        border: 1px solid rgba(255, 190, 11, 0.45);
+        text-shadow: 0 0 8px rgba(255, 190, 11, 0.65), 1px 1px 0 rgba(255, 42, 133, 0.7);
+        font-variant-numeric: tabular-nums;
+      }
+      .lbg-th-timer.done {
+        color: #7ef9ff;
+        background: rgba(0, 245, 255, 0.10);
+        border-color: rgba(0, 245, 255, 0.28);
+        text-shadow: 0 0 6px rgba(0, 245, 255, 0.45);
+      }
+      .lbg-th-timer:empty { display: none; }
+      .lbg-th-phasebar {
+        position: relative; width: min(320px, 92%); height: 0; border-radius: 999px;
+        margin: 0; overflow: hidden;
+        background: transparent; border: none; box-shadow: none;
+        opacity: 0;
+        transition: opacity 0.24s ease, height 0.24s ease, margin 0.24s ease;
+      }
+      #ag-lbg-chat-thoughts.is-live .lbg-th-phasebar {
+        opacity: 1; height: 2px; margin: 2px 0 7px 2px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .lbg-th-phasebar > i {
+        display: block; position: absolute; top: 0; bottom: 0; left: 0; width: 46%; border-radius: inherit;
+        background: linear-gradient(90deg, transparent, #ff2a85 35%, #ffbe0b 65%, #00f5ff 90%, transparent);
+        box-shadow: 0 0 10px rgba(255, 42, 133, 0.75);
+        transform: translate3d(-110%, 0, 0);
+      }
+      #ag-lbg-chat-thoughts.is-live .lbg-th-phasebar > i {
+        animation: agLbgPhaseSweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .lbg-th-phasebar[data-phase="read"] > i {
+        background: linear-gradient(90deg, transparent, #00f5ff 40%, #a5f3fc 75%, transparent);
+        box-shadow: 0 0 10px rgba(0, 245, 255, 0.8);
+      }
+      .lbg-th-phasebar[data-phase="edit"] > i,
+      .lbg-th-phasebar[data-phase="write"] > i {
+        background: linear-gradient(90deg, transparent, #ff2a85 35%, #ffbe0b 75%, transparent);
+        box-shadow: 0 0 10px rgba(255, 42, 133, 0.8);
+      }
+      .lbg-th-phasebar[data-phase="cmd"] > i {
+        background: linear-gradient(90deg, transparent, #c084fc 35%, #00f5ff 78%, transparent);
+        box-shadow: 0 0 10px rgba(192, 132, 252, 0.8);
+      }
+      .lbg-th-phasebar.err > i {
+        background: linear-gradient(90deg, transparent, #ff1e42 40%, #ff7a8a 75%, transparent) !important;
+        box-shadow: 0 0 12px rgba(255, 30, 66, 0.95) !important;
+      }
+      @keyframes agLbgPhaseSweep {
+        0% { transform: translate3d(-110%, 0, 0); }
+        100% { transform: translate3d(230%, 0, 0); }
+      }
+      #ag-lbg-act-tip {
+        position: fixed; z-index: 2147483120; pointer-events: none; max-width: 360px;
+        padding: 7px 11px; border-radius: 12px;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(8, 10, 20, 0.18) 100%),
+          linear-gradient(145deg, rgba(16, 18, 36, 0.86), rgba(34, 14, 48, 0.88));
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 0 18px rgba(0, 245, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+        color: #f4f8ff; font-size: 11px; line-height: 1.38;
+        opacity: 0; transform: translateY(4px) scale(0.97);
+        transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #ag-lbg-act-tip.open {
+        opacity: 1; transform: translateY(0) scale(1);
+        backdrop-filter: blur(20px) saturate(2);
+        -webkit-backdrop-filter: blur(20px) saturate(2);
+      }
+      .lbg-at-head {
+        font-size: 9.5px; font-weight: 850; letter-spacing: 0.08em; text-transform: uppercase;
+        color: #7ef9ff; margin-bottom: 2px;
+      }
+      .lbg-at-body {
+        font-family: "Consolas", "Cascadia Mono", monospace; font-size: 10.5px;
+        color: rgba(242, 247, 255, 0.92); word-break: break-all;
+      }
+      .lbg-at-hint {
+        margin-top: 4px; font-size: 9px; color: rgba(210, 224, 248, 0.52);
+      }
+      @keyframes agLbgMaskIdle {
+        0%, 100% { transform: translateY(0) rotate(-3deg) scale(1); }
+        50% { transform: translateY(-2px) rotate(3deg) scale(1.05); }
+      }
+      @keyframes agLbgMaskTalk {
+        0%   { transform: translateY(0) rotate(-6deg) scale(1, 1); }
+        25%  { transform: translateY(-3.5px) rotate(4deg) scale(1.09, 0.94); }
+        50%  { transform: translateY(-1px) rotate(6deg) scale(0.97, 1.07); }
+        75%  { transform: translateY(-3px) rotate(-4deg) scale(1.07, 0.96); }
+        100% { transform: translateY(0) rotate(-6deg) scale(1, 1); }
+      }
+      .lbg-th-meta {
+        display: inline-flex; align-items: center; gap: 5px;
+        font-size: 10px; font-weight: 700; letter-spacing: 0.03em;
+        color: rgba(206, 232, 255, 0.72);
+        padding: 1px 7px; border-radius: 999px;
+        background: rgba(14, 18, 32, 0.42);
+        border: 1px solid rgba(255, 255, 255, 0.10);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+        white-space: nowrap;
+      }
+      .lbg-th-meta:empty { display: none; }
+      .lbg-th-meta-accent { color: #7ef9ff; font-weight: 800; }
+      .lbg-th-meta-sep { opacity: 0.35; }
+      /* Hotline Miami animated replacement for native grey "Working" status (React-safe: CSS-only, never mutates textContent!) */
+      [data-ag-lbg-working="1"] {
+        position: relative !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        font-size: 0 !important;
+        line-height: 1 !important;
+        color: transparent !important;
+        min-height: 24px !important;
+        padding: 2px 2px 7px 2px !important;
+        margin: 2px 0 !important;
+        overflow: visible !important;
+      }
+      [data-ag-lbg-working="1"]::before {
+        content: attr(data-hm-label);
+        display: inline-block;
+        font-size: 13.5px;
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background: linear-gradient(90deg, #ff2a85 0%, #ffbe0b 32%, #00f5ff 68%, #ff2a85 100%);
+        background-size: 220% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(-1.5px -1px 0 rgba(0, 245, 255, 0.55)) drop-shadow(2px 2px 0 rgba(217, 70, 239, 0.65)) drop-shadow(0 0 10px rgba(255, 42, 133, 0.55));
+        animation: agLbgWorkingFlow 2.1s linear infinite, agLbgWorkingSway 1.7s ease-in-out infinite;
+        transform-origin: left center;
+      }
+      [data-ag-lbg-working="1"]::after {
+        content: '';
+        position: absolute;
+        left: 0; right: 0; bottom: 0;
+        height: 2.5px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent 0%, #ff2a85 28%, #00f5ff 68%, transparent 100%);
+        background-size: 200% 100%;
+        box-shadow: 0 0 10px rgba(255, 42, 133, 0.7), 0 0 14px rgba(0, 245, 255, 0.45);
+        animation: agLbgWorkingScan 1.35s ease-in-out infinite;
+      }
+      @keyframes agLbgWorkingFlow {
+        0% { background-position: 0% 50%; }
+        100% { background-position: 220% 50%; }
+      }
+      @keyframes agLbgWorkingSway {
+        0%, 100% { transform: skewX(-6deg) translateY(0); }
+        50% { transform: skewX(-2deg) translateY(-1.5px); }
+      }
+      @keyframes agLbgWorkingScan {
+        0% { background-position: 0% 50%; opacity: 0.65; transform: scaleX(0.86); transform-origin: left; }
+        50% { background-position: 100% 50%; opacity: 1; transform: scaleX(1.04); transform-origin: center; }
+        100% { background-position: 200% 50%; opacity: 0.65; transform: scaleX(0.86); transform-origin: right; }
       }
       .lbg-th-idcol { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
       .lbg-th-callsign-row { display: inline-flex; align-items: center; gap: 6px; }
@@ -4008,12 +4274,18 @@
       #ag-lbg-chat-thoughts.collapsed .lbg-th-chev { transform: rotate(-90deg); }
       .lbg-th-wrap {
         display: grid; grid-template-rows: 1fr;
+        background: transparent !important; border: none !important; box-shadow: none !important;
         transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
         opacity: 1;
       }
       #ag-lbg-chat-thoughts.collapsed .lbg-th-wrap { grid-template-rows: 0fr; opacity: 0; }
+      .lbg-th-content {
+        min-height: 0; overflow: hidden;
+        background: transparent !important; border: none !important; box-shadow: none !important;
+      }
       .lbg-th-body {
-        overflow-y: auto; max-height: 240px; padding: 2px 18px 4px 0;
+        overflow-y: auto; max-height: 220px; padding: 2px 18px 4px 0;
+        background: transparent !important; border: none !important; box-shadow: none !important;
         scrollbar-gutter: stable;
         display: flex; flex-direction: column; gap: 7px;
       }
@@ -4022,20 +4294,19 @@
       .lbg-th-body::-webkit-scrollbar-track { background: transparent; }
       .lbg-th-body::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(126, 249, 255, 0.34), rgba(255, 42, 133, 0.34)); border-radius: 99px; }
       .lbg-th-actions {
-        display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 7px 0; padding-right: 16px;
+        display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 5px 0; padding: 3px 16px 4px 2px;
       }
       .lbg-th-act {
-        position: relative;
+        position: relative; cursor: pointer;
         display: inline-flex; align-items: center; gap: 5px;
         padding: 3px 9px 3px 10px; border-radius: 9px;
         background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(20, 16, 36, 0.46) 100%);
         border: 1px solid rgba(255, 255, 255, 0.18);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 3px 10px rgba(0, 0, 0, 0.22);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 2px 8px rgba(0, 0, 0, 0.20);
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
         font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
         color: rgba(246, 250, 255, 0.94);
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
-        overflow: hidden;
         animation: agLbgActIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
         transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
       }
@@ -4056,7 +4327,22 @@
       .lbg-th-act[data-kind="cmd"]::before { background: #46f5c0; box-shadow: 0 0 8px rgba(70, 245, 192, 0.75); }
       .lbg-th-act[data-kind="web"]::before { background: #c084fc; box-shadow: 0 0 8px rgba(192, 132, 252, 0.75); }
       .lbg-th-act-verb { opacity: 0.66; font-weight: 500; }
-      .lbg-th-act-tgt { font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; color: #ffffff; }
+      .lbg-th-act-tgt {
+        font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; color: #ffffff;
+        max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      }
+      .lbg-th-items {
+        position: relative;
+        display: flex; flex-direction: column; gap: 8px;
+        padding-left: 12px;
+      }
+      .lbg-th-items::before {
+        content: "";
+        position: absolute; left: 3px; top: 6px; bottom: 6px; width: 2px; border-radius: 99px;
+        background: linear-gradient(180deg, rgba(0, 245, 255, 0.78) 0%, rgba(168, 85, 247, 0.58) 52%, rgba(255, 42, 133, 0.75) 100%);
+        box-shadow: 0 0 8px rgba(0, 245, 255, 0.36);
+        pointer-events: none;
+      }
       .lbg-th-item {
         display: flex; align-items: baseline; gap: 7px;
         animation: agLbgDialogueLine 0.44s cubic-bezier(0.16, 1, 0.3, 1) backwards;
@@ -4846,8 +5132,6 @@
         position: fixed; right: 22px; bottom: 82px; z-index: 2147482755;
         max-width: 310px; padding: 9px 13px; border-radius: 14px;
         background: linear-gradient(140deg, rgba(16, 18, 36, 0.74), rgba(34, 12, 46, 0.78));
-        backdrop-filter: blur(22px) saturate(1.9);
-        -webkit-backdrop-filter: blur(22px) saturate(1.9);
         border: 1px solid rgba(255, 42, 133, 0.44);
         box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 22px rgba(255, 42, 133, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
         color: #f4f7ff; cursor: pointer;
@@ -4856,6 +5140,8 @@
       }
       #ag-lbg-answering.visible {
         opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0) scale(1);
+        backdrop-filter: blur(22px) saturate(1.9);
+        -webkit-backdrop-filter: blur(22px) saturate(1.9);
       }
       .lbg-am-head {
         display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
@@ -4865,26 +5151,234 @@
       .lbg-am-rec {
         width: 7px; height: 7px; border-radius: 50%; background: #ff2a55;
         box-shadow: 0 0 10px #ff2a55;
+      }
+      #ag-lbg-answering.visible .lbg-am-rec {
         animation: agLbgCursorBlink 1s steps(2) infinite;
       }
       .lbg-am-body {
         font-size: 11.5px; line-height: 1.42; color: rgba(242, 246, 255, 0.92);
         text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
       }
-      html.ag-lbg-enabled.ag-lbg-code-glint .md-code-surface,
-      html.ag-lbg-enabled.ag-lbg-code-glint [data-ag-lbg-code-card="1"],
-      html.ag-lbg-enabled.ag-lbg-code-glint [data-ag-lbg-diff-card="1"] {
+      /* Code Glass Glint via ::after overlay so frosted glass background-image is NEVER wiped! */
+      html.ag-lbg-enabled.ag-lbg-code-glint .md-code-surface {
         position: relative;
-        background-image: radial-gradient(240px circle at var(--lbg-cx, -999px) var(--lbg-cy, -999px), rgba(126, 249, 255, 0.11), rgba(255, 42, 133, 0.04) 45%, transparent 72%) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-code-glint .md-code-surface::after {
+        content: '';
+        position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+        background: radial-gradient(240px circle at var(--lbg-cx, -999px) var(--lbg-cy, -999px), rgba(126, 249, 255, 0.11), rgba(255, 42, 133, 0.04) 45%, transparent 72%);
       }
       html.ag-lbg-enabled #ag-lbg-scroll-progress {
         filter: brightness(calc(1 + var(--lbg-beat, 0) * 0.28));
       }
-      html.ag-lbg-enabled .ag-lbg-composer-card {
+      /* === 10. v3.2.0 FLAGSHIP OVERRIDES (placed LAST in stylesheet so nothing overrides Dynamic Island, Minimal Sidebar, Crystal Composer & Review!) === */
+      html.ag-lbg-enabled.ag-lbg-minimal-sidebar [data-ag-lbg-item]:not(:hover):not([data-lbg-tag]):not([aria-current="page"]):not([data-active="true"]):not([data-selected="true"]),
+      html.ag-lbg-enabled.ag-lbg-minimal-sidebar [data-testid="conversation-row-sidebar"]:not(:hover):not([data-lbg-tag]):not([aria-current="page"]):not([data-active="true"]):not([data-selected="true"]) {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-minimal-sidebar [data-testid="conversation-row-sidebar"][aria-current="page"],
+      html.ag-lbg-enabled.ag-lbg-minimal-sidebar [data-testid="conversation-row-sidebar"][data-active="true"],
+      html.ag-lbg-enabled.ag-lbg-minimal-sidebar [data-testid="conversation-row-sidebar"][data-selected="true"] {
+        background-image: linear-gradient(115deg, rgba(255, 42, 133, 0.22) 0%, rgba(120, 60, 180, 0.16) 55%, rgba(0, 245, 255, 0.14) 100%) !important;
+        border: 1px solid rgba(255, 42, 133, 0.56) !important;
+        box-shadow: inset 3px 0 0 #ff2a85, 0 0 14px rgba(255, 42, 133, 0.22) !important;
+      }
+      #ag-liquid-bg-fab.island-mode {
+        position: fixed !important;
+        top: 5px;
+        left: var(--lbg-island-cx, 50%);
+        right: auto;
+        bottom: auto;
+        height: 28px !important;
+        min-width: 192px !important;
+        width: auto !important;
+        padding: 2px 11px 2px 5px !important;
+        gap: 9px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(255, 255, 255, 0.28) !important;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(12, 10, 24, 0.16) 100%),
+          linear-gradient(135deg, rgba(24, 16, 38, 0.62), rgba(36, 18, 48, 0.56)) !important;
+        backdrop-filter: blur(18px) saturate(1.9) !important;
+        -webkit-backdrop-filter: blur(18px) saturate(1.9) !important;
         box-shadow:
-          0 8px 28px rgba(0, 0, 0, 0.34),
-          0 0 calc(16px + var(--lbg-beat, 0) * 14px) color-mix(in srgb, var(--hm-c2, #00f5ff) calc(18% + var(--lbg-beat, 0) * 20%), transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+          0 6px 20px rgba(0, 0, 0, 0.36),
+          0 0 18px rgba(255, 42, 133, 0.15),
+          inset 0 1px 0 rgba(255, 255, 255, 0.44),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.10) !important;
+        /* Independent CSS translate keeps center locked even when .anim-pop / .hm-fab-sassy / .dragover animate transform! */
+        translate: -50% 0 !important;
+        transform: scale(calc(1 + var(--lbg-bass, 0) * 0.035));
+        transition:
+          left 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+          top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+          transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.24s ease !important;
+        cursor: grab !important;
+        -webkit-app-region: no-drag !important;
+        z-index: 2147483050 !important;
+      }
+      #ag-liquid-bg-fab.island-mode.island-moved {
+        translate: 0 0 !important;
+        transform: scale(calc(1 + var(--lbg-bass, 0) * 0.035));
+      }
+      #ag-liquid-bg-fab.island-mode.dragging {
+        cursor: grabbing !important;
+        transform: scale(1.03);
+        transition: transform 0.12s ease !important;
+      }
+      #ag-liquid-bg-fab.island-mode::before { opacity: 0.36 !important; }
+      #ag-liquid-bg-fab.island-mode .hm-fab-avatar { width: 22px !important; height: 22px !important; }
+      #ag-liquid-bg-fab.island-mode .hm-fab-mask { width: 17px !important; height: 17px !important; }
+      #ag-liquid-bg-fab.island-mode .hm-fab-dot,
+      #ag-liquid-bg-fab.island-mode .hm-fab-sub,
+      #ag-liquid-bg-fab.island-mode .hm-fab-quick { display: none !important; }
+      #ag-liquid-bg-fab.island-mode .hm-fab-meta { display: flex !important; max-width: 132px !important; }
+      #ag-liquid-bg-fab.island-mode .hm-fab-user {
+        font-size: 12px !important; font-weight: 700 !important; letter-spacing: 0.01em !important;
+        color: #f8fbff !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55) !important;
+      }
+      #ag-liquid-bg-fab.island-mode .hm-fab-wave {
+        display: inline-flex !important; align-items: center; gap: 2px; height: 14px; margin-left: 4px;
+      }
+      #ag-liquid-bg-fab.island-mode .hm-fab-wave i {
+        display: block; width: 2px; height: 13px; border-radius: 99px;
+        background: var(--c, #00f5ff);
+        box-shadow: 0 0 6px var(--c, #00f5ff);
+        transform: scaleY(var(--h, 0.5));
+        transition: transform 0.08s linear;
+        opacity: 0.94;
+      }
+      #ag-liquid-bg-fab.island-mode .hm-fab-status-orb {
+        display: block !important; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+        background: #34d399;
+        box-shadow: 0 0 9px rgba(52, 211, 153, 0.9), inset 0 1px 2px rgba(255, 255, 255, 0.55);
+      }
+      #ag-liquid-bg-fab.island-mode .hm-fab-status-orb.busy {
+        background: #ff2a85;
+        box-shadow: 0 0 12px #ff2a85;
+        animation: agLbgPulseDot 1.1s ease-in-out infinite;
+      }
+      #ag-liquid-bg-fab.island-mode .hm-fab-status-orb.focus {
+        background: #38bdf8;
+        box-shadow: 0 0 10px #38bdf8;
+      }
+      /* === 11. DYNAMIC ISLAND ACCOUNT VAULT POPOVER & BLANK-SCREEN RECOVERY GUARD (v3.2.0) === */
+      #ag-lbg-island-menu {
+        position: fixed; z-index: 2147483060; width: 304px;
+        padding: 11px; border-radius: 20px; overflow: hidden;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 38%, rgba(8, 10, 20, 0.14) 100%),
+          linear-gradient(145deg, rgba(16, 16, 34, 0.58), rgba(34, 12, 46, 0.62));
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        box-shadow:
+          0 24px 56px rgba(0, 0, 0, 0.56),
+          0 0 28px rgba(255, 42, 133, 0.16),
+          0 0 18px rgba(0, 245, 255, 0.14),
+          inset 0 1px 0 rgba(255, 255, 255, 0.44);
+        color: #f6f9ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        opacity: 0; pointer-events: none; transform: translateY(-6px) scale(0.96);
+        transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #ag-lbg-island-menu::before {
+        content: '';
+        position: absolute; top: 0; left: 16px; right: 16px; height: 1.5px;
+        background: linear-gradient(90deg, transparent, #ff2a85 28%, #ffbe0b 52%, #00f5ff 76%, transparent);
+        opacity: 0.85; pointer-events: none;
+      }
+      #ag-lbg-island-menu.open {
+        opacity: 1; pointer-events: auto; transform: translateY(0) scale(1);
+        backdrop-filter: blur(26px) saturate(2.1);
+        -webkit-backdrop-filter: blur(26px) saturate(2.1);
+      }
+      .lbg-im-head {
+        display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; padding: 0 3px;
+      }
+      .lbg-im-title {
+        font-size: 11px; font-weight: 900; font-style: italic; letter-spacing: 0.12em;
+        color: #fff2ff;
+        text-shadow: -1px -0.5px 0 rgba(0, 245, 255, 0.65), 1.5px 1.5px 0 rgba(217, 70, 239, 0.7);
+      }
+      .lbg-im-save {
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(0, 245, 255, 0.08));
+        color: #9ff8ff; border-radius: 999px; padding: 3px 10px; font-size: 10px; font-weight: 700; cursor: pointer;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+        transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+      }
+      .lbg-im-save:hover {
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.26), rgba(0, 245, 255, 0.22));
+        border-color: rgba(0, 245, 255, 0.72); color: #fff; transform: translateY(-0.5px);
+        box-shadow: 0 0 12px rgba(0, 245, 255, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      }
+      .lbg-im-list { display: flex; flex-direction: column; gap: 7px; max-height: 280px; overflow-y: auto; }
+      .lbg-im-card {
+        position: relative; padding: 9px 11px; border-radius: 14px;
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+      }
+      .lbg-im-card:hover {
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(0, 245, 255, 0.08));
+        border-color: rgba(0, 245, 255, 0.55); transform: translateY(-1px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), 0 0 14px rgba(0, 245, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+      }
+      .lbg-im-card.active {
+        background: linear-gradient(130deg, rgba(255, 42, 133, 0.20), rgba(140, 40, 255, 0.14) 52%, rgba(0, 245, 255, 0.14));
+        border-color: rgba(255, 42, 133, 0.62);
+        box-shadow: 0 6px 20px rgba(255, 42, 133, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        cursor: default;
+      }
+      .lbg-im-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+      .lbg-im-name { font-size: 12.5px; font-weight: 750; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+      .lbg-im-badge {
+        font-family: "Consolas", monospace; font-size: 9px; font-weight: 800; padding: 2px 7px; border-radius: 99px; flex-shrink: 0;
+        background: rgba(52, 211, 153, 0.18); border: 1px solid rgba(52, 211, 153, 0.56); color: #6ee7b7;
+        box-shadow: 0 0 10px rgba(52, 211, 153, 0.22);
+      }
+      .lbg-im-badge.pending {
+        background: rgba(251, 191, 36, 0.16); border-color: rgba(251, 191, 36, 0.48); color: #fde68a;
+        box-shadow: none;
+      }
+      .lbg-im-time { font-size: 10px; color: rgba(210, 224, 248, 0.62); flex-shrink: 0; }
+      .lbg-im-email { font-size: 10.5px; color: rgba(220, 232, 255, 0.70); margin-bottom: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .lbg-im-quotas { display: flex; align-items: center; gap: 12px; font-size: 10px; font-weight: 700; }
+      .lbg-im-q { display: inline-flex; flex-direction: column; gap: 3px; min-width: 72px; }
+      .lbg-im-qrow { display: inline-flex; align-items: center; gap: 4px; }
+      .lbg-im-qlbl { opacity: 0.58; font-weight: 600; }
+      .lbg-im-qval.ok { color: #7ef9ff; }
+      .lbg-im-qval.mid { color: #fde68a; }
+      .lbg-im-qval.low { color: #fda4af; }
+      .lbg-im-qval.ready { color: #6ee7b7; }
+      .lbg-im-qbar { width: 68px; height: 3px; border-radius: 99px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+      .lbg-im-qbar > i { display: block; height: 100%; border-radius: inherit; }
+      .lbg-im-qbar.ok > i { background: linear-gradient(90deg, #38bdf8, #a5f3fc); box-shadow: 0 0 6px rgba(56, 189, 248, 0.6); }
+      .lbg-im-qbar.mid > i { background: linear-gradient(90deg, #fbbf24, #fde68a); box-shadow: 0 0 6px rgba(251, 191, 36, 0.5); }
+      .lbg-im-qbar.low > i { background: linear-gradient(90deg, #ff2a85, #fda4af); box-shadow: 0 0 6px rgba(255, 42, 133, 0.6); }
+      .lbg-im-qbar.ready > i { background: linear-gradient(90deg, #34d399, #6ee7b7); box-shadow: 0 0 6px rgba(52, 211, 153, 0.6); }
+      .lbg-im-del {
+        position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(14, 16, 28, 0.72);
+        color: #fff; font-size: 11px; line-height: 1; display: flex; align-items: center; justify-content: center;
+        cursor: pointer; opacity: 0; transition: opacity 0.14s ease, background 0.14s ease;
+      }
+      .lbg-im-card:not(.active):hover .lbg-im-del { opacity: 1; }
+      .lbg-im-del:hover { background: #ff2a85; border-color: #ff2a85; }
+      #ag-lbg-blank-guard {
+        position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2147483150;
+        padding: 14px 20px; border-radius: 16px; display: flex; align-items: center; gap: 12px;
+        background: linear-gradient(140deg, rgba(16, 20, 38, 0.82), rgba(34, 14, 48, 0.84));
+        backdrop-filter: blur(20px) saturate(1.8); border: 1px solid rgba(255, 42, 133, 0.45);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.62); color: #fff; font-size: 13px; font-weight: 600;
+      }
+      #ag-lbg-blank-guard button {
+        border: 1px solid #00f5ff; background: linear-gradient(135deg, rgba(255, 42, 133, 0.55), rgba(0, 245, 255, 0.45));
+        color: #fff; border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer;
       }
     `;
     document.head.appendChild(style);
@@ -5006,28 +5500,11 @@
   }
 
   function ensureHeading3DLayer(el) {
+    // NEVER reparent React-owned child nodes (prevents React NotFoundError removeChild blank-screen crashes!)
     if (!(el instanceof HTMLElement)) return;
-    const rawTxt = (el.textContent || '').trim();
-    if (!rawTxt) return;
-    const hasRich = Boolean(el.querySelector('a, code, svg, img, button, strong, b, em, span:not(.ag-lbg-h3d)'));
-    const existing = el.querySelector(':scope > .ag-lbg-h3d');
-    if (existing) {
-      existing.classList.toggle('ag-lbg-h3d-rich', hasRich);
-      if (!hasRich && existing.getAttribute('data-text') !== rawTxt) {
-        existing.setAttribute('data-text', rawTxt);
-      } else if (hasRich && existing.hasAttribute('data-text')) {
-        existing.removeAttribute('data-text');
-      }
-      return;
+    if (!el.classList.contains('ag-lbg-h3d')) {
+      el.classList.add('ag-lbg-h3d', 'ag-lbg-h3d-rich');
     }
-    // Wrap children inside .ag-lbg-h3d so text moves in true 3D Z-space while outer heading's laser underline stays rock-steady!
-    const wrap = document.createElement('span');
-    wrap.className = hasRich ? 'ag-lbg-h3d ag-lbg-h3d-rich' : 'ag-lbg-h3d';
-    if (!hasRich) wrap.setAttribute('data-text', rawTxt);
-    while (el.firstChild) {
-      wrap.appendChild(el.firstChild);
-    }
-    el.appendChild(wrap);
   }
 
   function scanChatTypography() {
@@ -5088,6 +5565,37 @@
         el.removeAttribute('data-ag-lbg-chat-bar');
       }
     });
+
+    // Style native grey "Working" / "Thinking" status indicator in Hotline Miami style (100% React-safe via data-attr + CSS)
+    const HM_WORKING_RU = ['НА ЛИНИИ // 50 BLESSINGS', 'КРУЧУ КОД...', 'В РАБОТЕ...', 'РАЗБИРАЮСЬ...', 'ЧИЩУ ЭТАЖ...'];
+    const HM_WORKING_EN = ['ON THE WIRE // 50 BLESSINGS', 'LOCKED IN...', 'DIALING IN...', 'RUNNING CODE...', 'CLEANING FLOOR...'];
+    const wantRuWork = !(currentState && currentState.config && currentState.config.inlineThoughtsRu === false);
+    const workPool = wantRuWork ? HM_WORKING_RU : HM_WORKING_EN;
+    const workPhrase = workPool[Math.floor(Date.now() / 4200) % workPool.length];
+    chatRoot.querySelectorAll('[data-ag-lbg-working="1"]').forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      const t = (el.textContent || '').trim();
+      if (!/^(working|thinking|generating)\.{0,3}$/i.test(t) || el.children.length > 0) {
+        el.removeAttribute('data-ag-lbg-working');
+        el.removeAttribute('data-hm-label');
+      } else if (el.getAttribute('data-hm-label') !== workPhrase) {
+        el.setAttribute('data-hm-label', workPhrase);
+      }
+    });
+    const allRespsForWork = chatRoot.querySelectorAll('[data-testid="agent-response"]');
+    const lastRespForWork = allRespsForWork.length > 0 ? allRespsForWork[allRespsForWork.length - 1] : null;
+    if (lastRespForWork) {
+      const workCands = lastRespForWork.querySelectorAll('span, div, p');
+      for (const el of workCands) {
+        if (!(el instanceof HTMLElement)) continue;
+        if (el.children.length > 0 || el.closest('#ag-lbg-chat-thoughts, pre, code')) continue;
+        const t = (el.textContent || '').trim();
+        if (/^(working|thinking|generating)\.{0,3}$/i.test(t)) {
+          el.setAttribute('data-ag-lbg-working', '1');
+          el.setAttribute('data-hm-label', workPhrase);
+        }
+      }
+    }
 
     // Count "Worked for ..." reliably via native data-testid (fallback to compact buttons) for STAGE CLEAR banner
     const nativeWorked = chatRoot.querySelectorAll('[data-testid="worked-for-collapsible"]');
@@ -5472,7 +5980,13 @@
   let activeSidebarTagFilter = 'all';
   const CUSTOM_TAG_COLORS = ['#ff2a85', '#ffd84d', '#00f5ff', '#34d399', '#a855f7', '#fb923c'];
 
+  let activeCustomTagCloser = null;
+
   function openCustomTagEditor(cid, anchorEl) {
+    if (typeof activeCustomTagCloser === 'function') {
+      activeCustomTagCloser();
+      activeCustomTagCloser = null;
+    }
     const existing = document.getElementById('ag-lbg-tag-editor');
     if (existing) existing.remove();
     const cfg = currentState && currentState.config;
@@ -5497,7 +6011,7 @@
     `;
     document.body.appendChild(ed);
     const inp = ed.querySelector('#lbg-te-input');
-    setTimeout(() => inp && inp.focus(), 10);
+    requestAnimationFrame(() => inp && inp.focus());
 
     ed.querySelectorAll('.lbg-te-dot').forEach((d) => {
       d.addEventListener('click', () => {
@@ -5506,14 +6020,21 @@
       });
     });
 
-    const closeEd = () => {
-      ed.remove();
-      document.removeEventListener('pointerdown', onOutside, true);
-    };
+    let outsideRaf = 0;
     const onOutside = (e) => {
       if (e.target instanceof Node && !ed.contains(e.target)) closeEd();
     };
-    setTimeout(() => document.addEventListener('pointerdown', onOutside, true), 20);
+    const closeEd = () => {
+      if (outsideRaf) { cancelAnimationFrame(outsideRaf); outsideRaf = 0; }
+      ed.remove();
+      document.removeEventListener('pointerdown', onOutside, true);
+      if (activeCustomTagCloser === closeEd) activeCustomTagCloser = null;
+    };
+    activeCustomTagCloser = closeEd;
+    outsideRaf = requestAnimationFrame(() => {
+      outsideRaf = 0;
+      if (ed.isConnected) document.addEventListener('pointerdown', onOutside, true);
+    });
 
     const saveCustom = () => {
       const label = String((inp && inp.value) || '').trim().toUpperCase().slice(0, 6);
@@ -5626,12 +6147,14 @@
         btn.addEventListener('click', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          cycleChatTag(cid);
+          const curCid = row.getAttribute('data-cascade-id');
+          if (curCid) cycleChatTag(curCid);
         });
         btn.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           e.stopPropagation();
-          openCustomTagEditor(cid, btn);
+          const curCid = row.getAttribute('data-cascade-id');
+          if (curCid) openCustomTagEditor(curCid, btn);
         });
         row.insertBefore(btn, row.firstChild);
       }
@@ -5792,15 +6315,17 @@
     if (badge.dataset.qsig === quotaSig) return;
     badge.dataset.qsig = quotaSig;
 
+    const p5Bar = pct5h != null ? Math.max(4, Math.min(100, pct5h)) : 0;
+    const pWBar = pctWk != null ? Math.max(4, Math.min(100, pctWk)) : 0;
     badge.innerHTML = `
       <span class="lbg-iq-slot">
-        <span class="lbg-iq-lbl">5h</span>
-        <span class="lbg-iq-val ${clsFor(pct5h)}">${val5h}</span>
+        <span class="lbg-iq-row"><span class="lbg-iq-lbl">5h</span><span class="lbg-iq-val ${clsFor(pct5h)}">${val5h}</span></span>
+        <span class="lbg-iq-bar ${clsFor(pct5h)}"><i style="width:${p5Bar}%;"></i></span>
       </span>
       <span class="lbg-iq-dot"></span>
       <span class="lbg-iq-slot">
-        <span class="lbg-iq-lbl">wk</span>
-        <span class="lbg-iq-val ${clsFor(pctWk)}">${valWk}</span>
+        <span class="lbg-iq-row"><span class="lbg-iq-lbl">wk</span><span class="lbg-iq-val ${clsFor(pctWk)}">${valWk}</span></span>
+        <span class="lbg-iq-bar ${clsFor(pctWk)}"><i style="width:${pWBar}%;"></i></span>
       </span>
     `;
   }
@@ -5892,7 +6417,7 @@
         checkedSurfaceNodes.add(el);
         continue;
       }
-      if (el.closest('[data-testid="system-message-row"], [data-testid="tool-group-collapsible"], [data-testid="changed-files-card"], [data-testid="step-plan"], .md-code-surface')) {
+      if (el.closest('[data-testid="system-message-row"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="changed-files-card"], [data-testid="step-plan"], [data-step-list="true"], .md-code-surface')) {
         checkedSurfaceNodes.add(el);
         continue;
       }
@@ -6107,11 +6632,12 @@
     renderUsageHud();
     renderInlineQuotaBar();
     renderMiniPlayer();
-    renderInlineChatThoughts();
+    if (!document.hidden) renderInlineChatThoughts();
     if (studioOpen && shouldRerenderStudio && !isDraggingSlider) renderStudio();
   }
 
   async function savePatch(patch, immediate = true) {
+    const prevCfg = currentState && currentState.config ? { ...currentState.config } : null;
     if (currentState && currentState.config) {
       currentState.config = { ...currentState.config, ...patch };
       applyCssVars(currentState.config);
@@ -6121,16 +6647,26 @@
       clearTimeout(saveDebounce);
       const toSend = pendingPatch;
       pendingPatch = {};
-      const next = await api.saveConfig(toSend);
-      if (next && next.config) applyState(next, true);
+      try {
+        const next = await api.saveConfig(toSend);
+        if (next && next.config) { applyState(next, true); return true; }
+        return false;
+      } catch (err) {
+        if (prevCfg && currentState) { currentState.config = prevCfg; applyCssVars(prevCfg); }
+        showToast(`Ошибка сохранения: ${String(err && err.message ? err.message : err)}`);
+        return false;
+      }
     } else {
       clearTimeout(saveDebounce);
       saveDebounce = setTimeout(async () => {
         const toSend = pendingPatch;
         pendingPatch = {};
-        const next = await api.saveConfig(toSend);
-        if (next && next.config) applyState(next, false);
+        try {
+          const next = await api.saveConfig(toSend);
+          if (next && next.config) applyState(next, false);
+        } catch {}
       }, 60);
+      return true;
     }
   }
 
@@ -6366,12 +6902,17 @@
     pop.classList.add('open');
   }
 
+  let usageFetching = false;
+  let switchNoticeVerified = false;
+
   async function pollUsageOnce(force = false) {
     if (document.hidden && !force) return;
+    if (usageFetching && !force) return;
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
     if (cfg.usageHud !== true && cfg.inlineQuotaBar === false && cfg.inlineThoughtsEnabled === false && cfg.showAccountName === false) return;
     if (typeof api.getUsage !== 'function') return;
+    usageFetching = true;
     try {
       const res = await api.getUsage(force ? { force: true } : undefined);
       if (res && res.ok) {
@@ -6381,8 +6922,22 @@
         renderInlineQuotaBar();
         if (cfg.inlineThoughtsEnabled !== false) void pollLiveThoughts(false);
         checkAutoProjectProfile(res.activeTitle || '');
+        // Once language_server reports a real logged-in account, verify any pending account switch cleanly
+        if (!switchNoticeVerified && res.account && (res.account.email || res.account.name) && typeof api.getAccounts === 'function') {
+          switchNoticeVerified = true;
+          void api.getAccounts().then((accRes) => {
+            if (accRes && accRes.ok) {
+              islandMenuAccounts = accRes.accounts || [];
+              if (accRes.switchNotice && accRes.switchNotice.message) {
+                showToast(accRes.switchNotice.message);
+              }
+            }
+          }).catch(() => {});
+        }
       }
-    } catch {}
+    } catch {} finally {
+      usageFetching = false;
+    }
   }
 
   // --- Integrated Reasoning Effort Slider Runtime (1-click toggle + auto-update) ---
@@ -6468,7 +7023,13 @@
       effortLoaded = false;
       effortActive = false;
       await syncEffortSliderRuntime(currentState && currentState.config);
-      showToast(`Effort Slider updated to v${res.version}`);
+      if (effortActive) {
+        showToast(`Effort Slider updated to v${res.version}`);
+      } else {
+        showToast(`Effort Slider v${res.version} скачан, но не запустился — проверь консоль`);
+      }
+    } catch (err) {
+      showToast(`Effort Slider error: ${String(err && err.message ? err.message : err)}`);
     } finally {
       effortUpdateBusy = false;
       if (studioOpen) renderStudio();
@@ -6502,6 +7063,8 @@
       } else if (notifyIfLatest) {
         showToast(`Update check failed: ${(st && st.error) || 'network error'}`);
       }
+    } catch (err) {
+      if (notifyIfLatest) showToast(`Update check failed: ${String(err && err.message ? err.message : err)}`);
     } finally {
       updateBusy = false;
       if (studioOpen) renderStudio();
@@ -6528,34 +7091,41 @@
         return;
       }
       if (res.needsAsarPatch && typeof api.relaunchAndPatch === 'function') {
-        showToast(`Updated to v${res.version} — patching & restarting...`);
-        await api.relaunchAndPatch();
+        const rep = await api.relaunchAndPatch();
+        if (rep && rep.ok) {
+          showToast(`Updated to v${res.version} — patching & restarting...`);
+        } else {
+          showToast(`Updated files to v${res.version}, but repatch failed: ${(rep && rep.error) || 'error'}`);
+        }
       } else {
         showToast(`Updated to v${res.version} — reloading UI...`);
         setTimeout(() => window.location.reload(), 650);
       }
+    } catch (err) {
+      showToast(`Update failed: ${String(err && err.message ? err.message : err)}`);
     } finally {
       updateBusy = false;
       if (studioOpen) renderStudio();
     }
   }
 
-  // --- Draggable Widget Engine (persists x/y, viewport-safe, distinguishes drag vs click) ---
-  function clampWidgetPos(x, y, w, h) {
+  // --- Draggable Widget Engine (persists x/y, viewport-safe, supports top-bar Island dock & magnetic snap-back) ---
+  function clampWidgetPos(x, y, w, h, allowTopBar = false) {
     const vw = window.innerWidth || 1280;
     const vh = window.innerHeight || 800;
+    const minY = allowTopBar ? 3 : 40;
     return {
       x: Math.max(8, Math.min(Math.max(8, vw - w - 8), Math.round(x))),
-      y: Math.max(40, Math.min(Math.max(40, vh - h - 8), Math.round(y))),
+      y: Math.max(minY, Math.min(Math.max(minY, vh - h - 8), Math.round(y))),
     };
   }
 
-  function applySavedPos(el, pos) {
+  function applySavedPos(el, pos, allowTopBar = false) {
     if (!el || !pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
     const rect = el.getBoundingClientRect();
     const w = rect.width || 160;
-    const h = rect.height || 44;
-    const c = clampWidgetPos(pos.x, pos.y, w, h);
+    const h = rect.height || 36;
+    const c = clampWidgetPos(pos.x, pos.y, w, h, allowTopBar);
     el.style.left = `${c.x}px`;
     el.style.top = `${c.y}px`;
     el.style.right = 'auto';
@@ -6593,10 +7163,12 @@
       if (!moved && Math.hypot(dx, dy) > 5) {
         moved = true;
         el.classList.add('dragging');
+        if (el.classList.contains('island-mode')) el.classList.add('island-moved');
       }
       if (!moved) return;
       const rect = el.getBoundingClientRect();
-      const c = clampWidgetPos(origLeft + dx, origTop + dy, rect.width, rect.height);
+      const allowTop = el.classList.contains('island-mode');
+      const c = clampWidgetPos(origLeft + dx, origTop + dy, rect.width, rect.height, allowTop);
       el.style.left = `${c.x}px`;
       el.style.top = `${c.y}px`;
       el.style.right = 'auto';
@@ -6610,10 +7182,27 @@
       try { el.releasePointerCapture(e.pointerId); } catch {}
       if (moved) {
         const rect = el.getBoundingClientRect();
-        const pos = { x: Math.round(rect.left), y: Math.round(rect.top) };
-        void savePatch({ [posKey]: pos }, true);
-        if (studioOpen && posKey === 'fabPos' && !(currentState && currentState.config && currentState.config.studioPos)) {
-          positionStudioNearFab();
+        const isIslandFab = posKey === 'fabPos' && el.classList.contains('island-mode');
+        if (isIslandFab) {
+          // Magnetic snap back to centered top-bar home if dropped near the top header (y <= 34)
+          if (rect.top <= 34) {
+            el.classList.remove('island-moved');
+            el.style.left = '';
+            el.style.top = '';
+            el.style.right = '';
+            el.style.bottom = '';
+            void savePatch({ islandPos: null }, true);
+            showToast('Dynamic Island: закреплён в шапке');
+          } else {
+            const pos = { x: Math.round(rect.left), y: Math.round(rect.top) };
+            void savePatch({ islandPos: pos }, true);
+          }
+        } else {
+          const pos = { x: Math.round(rect.left), y: Math.round(rect.top) };
+          void savePatch({ [posKey]: pos }, true);
+          if (studioOpen && posKey === 'fabPos' && !(currentState && currentState.config && currentState.config.studioPos)) {
+            positionStudioNearFab();
+          }
         }
       } else if (typeof onClick === 'function') {
         onClick(e);
@@ -6915,9 +7504,16 @@
     let idx = Math.max(1, Math.floor(words.length * 0.25));
     const stepSize = Math.max(2, Math.ceil(words.length / 20));
     const paint = () => {
+      if (!el.isConnected) {
+        clearInterval(thoughtTypeTimer);
+        thoughtTypeTimer = 0;
+        return;
+      }
+      if (document.hidden) return;
       const done = idx >= words.length;
       if (done) {
         clearInterval(thoughtTypeTimer);
+        thoughtTypeTimer = 0;
         el.innerHTML = formatDialogueHtml(fullText, isLive);
         return;
       }
@@ -6929,15 +7525,117 @@
     thoughtTypeTimer = setInterval(paint, 24);
   }
 
+  let thoughtTimerInterval = 0;
+
+  function stopThoughtTimers() {
+    if (thoughtTypeTimer) { clearInterval(thoughtTypeTimer); thoughtTypeTimer = 0; }
+    if (thoughtTimerInterval) { clearInterval(thoughtTimerInterval); thoughtTimerInterval = 0; }
+  }
+
+  function syncThoughtLiveTimer(box, isLive, startedAtMs, finalDur) {
+    const timerEl = box && box.querySelector('#lbg-th-timer');
+    if (!timerEl) return;
+    if (isLive) {
+      timerEl.classList.remove('done');
+      const renderTick = () => {
+        if (document.hidden) return;
+        const b = document.getElementById(CHAT_THOUGHTS_ID);
+        if (!b || b.dataset.live !== '1') {
+          if (thoughtTimerInterval) { clearInterval(thoughtTimerInterval); thoughtTimerInterval = 0; }
+          return;
+        }
+        const tEl = b.querySelector('#lbg-th-timer');
+        if (!tEl) return;
+        const stMs = Number(b.dataset.startedAt || 0) || Date.now();
+        const sec = Math.max(0.1, (Date.now() - stMs) / 1000);
+        tEl.textContent = sec >= 60 ? `${Math.floor(sec / 60)}m ${(sec % 60).toFixed(1)}s` : `${sec.toFixed(1)}s`;
+      };
+      renderTick();
+      if (!thoughtTimerInterval) thoughtTimerInterval = setInterval(renderTick, 100);
+    } else {
+      if (thoughtTimerInterval) { clearInterval(thoughtTimerInterval); thoughtTimerInterval = 0; }
+      timerEl.classList.add('done');
+      timerEl.textContent = finalDur || (box.dataset.finalDur || '');
+    }
+  }
+
+  function playOneShotAnimClass(el, cls, targetImg = null, onDone = null) {
+    if (!el) return;
+    el.classList.remove('react-err', 'react-win', 'glitch');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    const listenNode = targetImg || el.querySelector('img') || el;
+    let finished = false;
+    const cleanup = () => {
+      if (finished) return;
+      finished = true;
+      listenNode.removeEventListener('animationend', cleanup);
+      el.classList.remove(cls);
+      if (typeof onDone === 'function') onDone();
+    };
+    listenNode.addEventListener('animationend', cleanup, { once: true });
+    setTimeout(cleanup, 1200);
+  }
+
+  function hideActionTooltip() {
+    const tip = document.getElementById('ag-lbg-act-tip');
+    if (tip) tip.classList.remove('open');
+  }
+
+  function ensureActionTooltip() {
+    let tip = document.getElementById('ag-lbg-act-tip');
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'ag-lbg-act-tip';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  }
+
+  function bindActionPillTooltip(pill) {
+    pill.addEventListener('mouseenter', () => {
+      const tip = ensureActionTooltip();
+      const verb = pill.getAttribute('data-act-verb') || 'Действие';
+      const detail = pill.getAttribute('data-act-detail') || '';
+      if (!detail) return;
+      tip.innerHTML = `<div class="lbg-at-head">${escHtml(verb)}</div><div class="lbg-at-body">${escHtml(detail)}</div><div class="lbg-at-hint">Клик — скопировать</div>`;
+      const r = pill.getBoundingClientRect();
+      const tipH = Math.max(48, tip.offsetHeight || 64);
+      const tipW = Math.min(360, Math.max(180, tip.offsetWidth || 280));
+      tip.style.left = `${Math.max(10, Math.min(window.innerWidth - tipW - 12, Math.round(r.left)))}px`;
+      const topPos = r.top > tipH + 18 ? Math.round(r.top - tipH - 8) : Math.round(r.bottom + 8);
+      tip.style.top = `${Math.max(10, Math.min(window.innerHeight - tipH - 10, topPos))}px`;
+      tip.classList.add('open');
+    });
+    pill.addEventListener('mouseleave', hideActionTooltip);
+    pill.addEventListener('click', (e) => {
+      e.stopPropagation();
+      playKeySound('ui');
+      const detail = pill.getAttribute('data-act-detail') || '';
+      if (detail && navigator.clipboard && navigator.clipboard.writeText) {
+        void navigator.clipboard.writeText(detail)
+          .then(() => showToast('Скопировано в буфер'))
+          .catch(() => showToast('Не удалось скопировать в буфер'));
+      }
+    });
+  }
+
+  let thoughtLiveExpiryTimer = 0;
+
   function renderInlineChatThoughts() {
+    if (document.hidden) return;
     const cfg = currentState && currentState.config;
     const existing = document.getElementById(CHAT_THOUGHTS_ID);
     if (!cfg || !cfg.enabled || cfg.inlineThoughtsEnabled === false) {
+      stopThoughtTimers();
+      hideActionTooltip();
       if (existing) existing.remove();
       return;
     }
     const data = liveThoughtsData;
     if (!data || !data.ok || !Array.isArray(data.thoughts) || data.thoughts.length === 0) {
+      stopThoughtTimers();
+      hideActionTooltip();
       if (existing) existing.remove();
       return;
     }
@@ -6948,10 +7646,38 @@
 
     const stepList = targetResp.querySelector('[data-step-list="true"]') || targetResp;
     const wantRu = cfg.inlineThoughtsRu !== false;
-    const isLive = Boolean(
-      (usageData && usageData.isRunning) ||
-      targetResp.querySelector('[data-testid="worked-for-collapsible"][aria-expanded="true"]')
+    const workedBtn = targetResp.querySelector('[data-testid="worked-for-collapsible"]');
+    const workedTxt = String((workedBtn && workedBtn.textContent) || '').trim();
+    const composerRoot = document.querySelector('.ag-lbg-composer-card, .surface-composer-card');
+    const hasStopBtn = Boolean(
+      composerRoot && composerRoot.querySelector('button[aria-label*="Stop" i], button[aria-label*="Cancel" i], [data-testid*="stop" i]')
     );
+    let hasRunningTool = Boolean(targetResp.querySelector('[data-ag-lbg-working="1"]'));
+    if (!hasRunningTool) {
+      const tgs = targetResp.querySelectorAll('[data-testid="tool-group-collapsible"]');
+      for (const tg of tgs) {
+        if (/^\s*running\b/i.test((tg.textContent || '').trim())) { hasRunningTool = true; break; }
+      }
+    }
+    // Check ONLY turn-end feedback buttons (exclude code-block Copy buttons that appear mid-stream!)
+    const hasTurnFooter = Boolean(
+      targetResp.querySelector('button[aria-label*="good" i], button[aria-label*="bad" i], button[aria-label*="thumbs" i]')
+    );
+    const ageSinceUpdateMs = Date.now() - Number(data.updatedAt || 0);
+    const freshTranscript = ageSinceUpdateMs >= 0 && ageSinceUpdateMs < 9000;
+    const isFinishedTurn = !hasStopBtn && !hasRunningTool && (
+      hasTurnFooter || (/^worked for\s+/i.test(workedTxt) && !(usageData && usageData.isRunning) && !freshTranscript)
+    );
+    const isLive = !isFinishedTurn && Boolean(
+      hasStopBtn ||
+      hasRunningTool ||
+      (usageData && usageData.isRunning) ||
+      freshTranscript
+    );
+    clearTimeout(thoughtLiveExpiryTimer);
+    if (isLive && freshTranscript && !hasStopBtn && !hasRunningTool) {
+      thoughtLiveExpiryTimer = setTimeout(() => renderInlineChatThoughts(), Math.max(400, 9150 - ageSinceUpdateMs));
+    }
     const isCollapsed = thoughtCollapsedTurn === data.turnKey;
 
     if (thoughtTurnCallsignKey !== data.turnKey) {
@@ -6966,7 +7692,6 @@
     }
 
     // Mount right below the "Worked for ..." header row inside the latest agent-response
-    const workedBtn = targetResp.querySelector('[data-testid="worked-for-collapsible"]');
     const anchor = workedBtn ? (workedBtn.closest('div.relative') || workedBtn.parentElement) : null;
     if (anchor && anchor.parentElement === stepList) {
       if (box.previousElementSibling !== anchor) {
@@ -6979,27 +7704,35 @@
     box.classList.toggle('collapsed', isCollapsed);
     box.classList.toggle('is-live', isLive);
 
-    const maskKey = (cfg && cfg.hmMask) || 'richard';
+    const baseMaskKey = (cfg && cfg.hmMask) || 'richard';
+    const rawActs = Array.isArray(data.actions) ? data.actions : [];
+    // Derive active phase/mask from the TRUE latest action BEFORE deduplication!
+    const trueLastAct = rawActs.length > 0 ? rawActs[rawActs.length - 1] : null;
+    const acts = [];
+    for (const raw of rawActs) {
+      if (!raw) continue;
+      const key = `${raw.kind}:${raw.target}`;
+      const existingIdx = acts.findIndex((x) => `${x.kind}:${x.target}` === key);
+      if (existingIdx >= 0) acts.splice(existingIdx, 1);
+      acts.push({ ...raw });
+    }
+    const lastAct = trueLastAct || (acts.length > 0 ? acts[acts.length - 1] : null);
+    const ACTION_MASK_MAP = {
+      read: 'rasmus',
+      edit: 'tony',
+      write: 'richard',
+      cmd: 'biker',
+      web: 'aubrey',
+    };
+    const maskKey = (isLive && lastAct && ACTION_MASK_MAP[lastAct.kind]) ? ACTION_MASK_MAP[lastAct.kind] : baseMaskKey;
     const maskObj = HOTLINE_MASKS[maskKey] || HOTLINE_MASKS.richard;
-    const maskSrc = getHmSprite(`mask_${maskKey}`);
+    const maskSrc = getHmSprite(`mask_${maskKey}`) || getHmSprite(`mask_${baseMaskKey}`);
     const callsign = isLive
       ? HM_LIVE_TITLES[thoughtTurnCallsignIdx % HM_LIVE_TITLES.length]
       : HM_DONE_TITLES[thoughtTurnCallsignIdx % HM_DONE_TITLES.length];
-
-    const rawActs = Array.isArray(data.actions) ? data.actions : [];
-    const seenActs = new Set();
-    const acts = [];
-    for (const a of rawActs) {
-      const key = `${a.kind}:${a.target}`;
-      if (seenActs.has(key)) continue;
-      seenActs.add(key);
-      acts.push(a);
-    }
-    const actionsHtml = acts.length > 0
-      ? `<div class="lbg-th-actions">${acts.map((a, idx) => (
-          `<span class="lbg-th-act" data-kind="${escHtml(a.kind || 'read')}" style="--i:${idx};"><span class="lbg-th-act-verb">${escHtml(a.verb || '')}</span><span class="lbg-th-act-tgt">${escHtml(a.target || '')}</span></span>`
-        )).join('')}</div>`
-      : '';
+    const phaseKind = (lastAct && lastAct.kind) || 'think';
+    const curErrCount = Number(data.errorCount || 0);
+    const turnStartedAt = Number(data.startedAt || 0) || Date.now();
 
     const visibleSlice = data.thoughts.slice(-3);
     const startOffset = data.thoughts.length - visibleSlice.length;
@@ -7007,16 +7740,24 @@
     const processed = visibleSlice.map((th) => humanizeDialogueText(wantRu ? (th.ru || th.original) : th.original, wantRu));
 
     const latestTxt = processed[lastIdx] || '';
-    const actSig = acts.map((a) => `${a.kind}:${a.target}`).join(',');
-    const sig = `${data.turnKey}|${data.thoughts.length}|${wantRu ? 'ru' : 'en'}|${isLive ? '1' : '0'}|${maskKey}|${actSig}|${latestTxt}`;
+    const actSig = acts.map((a) => `${a.kind}:${a.target}:${a.detail || ''}`).join(',');
+    const sig = `${data.turnKey}|${data.thoughts.length}|${wantRu ? 'ru' : 'en'}|${isLive ? '1' : '0'}|${maskKey}|${curErrCount}|${actSig}|${latestTxt}`;
 
     // Build shell ONCE so updates NEVER flash or reset running CSS animations!
-    if (box.dataset.built !== '1') {
+    const isFreshBox = box.dataset.built !== '1';
+    if (isFreshBox) {
       box.dataset.built = '1';
-      box.innerHTML = `<div class="lbg-th-head" id="lbg-th-toggle"><div class="lbg-th-left"><div class="lbg-th-portrait" id="lbg-th-portrait"></div><div class="lbg-th-idcol"><div class="lbg-th-callsign-row"><span class="lbg-th-dot" id="lbg-th-dot"></span><span class="lbg-th-title" id="lbg-th-title"></span></div></div></div><span class="lbg-th-ctrls"><button class="lbg-th-lang" id="lbg-th-lang" title="Переключить RU / EN"></button><span class="lbg-th-chev">&#9662;</span></span></div><div class="lbg-th-wrap"><div class="lbg-th-body" id="lbg-th-body"><div class="lbg-th-actions" id="lbg-th-actions"></div><div class="lbg-th-items" id="lbg-th-items"></div></div></div>`;
-      box.querySelector('#lbg-th-toggle')?.addEventListener('click', (e) => {
-        if (e.target instanceof HTMLElement && e.target.closest('#lbg-th-lang')) return;
+      box.innerHTML = `<div class="lbg-th-head" id="lbg-th-toggle"><div class="lbg-th-left"><div class="lbg-th-portrait" id="lbg-th-portrait" title="Клик — глитч маски"></div><div class="lbg-th-idcol"><div class="lbg-th-callsign-row"><span class="lbg-th-dot" id="lbg-th-dot"></span><span class="lbg-th-title" id="lbg-th-title"></span><span class="lbg-th-timer" id="lbg-th-timer"></span><span class="lbg-th-meta" id="lbg-th-meta"></span></div></div></div><span class="lbg-th-ctrls"><button class="lbg-th-lang" id="lbg-th-lang" title="Переключить RU / EN"></button><span class="lbg-th-chev">&#9662;</span></span></div><div class="lbg-th-phasebar" id="lbg-th-phasebar"><i></i></div><div class="lbg-th-wrap"><div class="lbg-th-content"><div class="lbg-th-actions" id="lbg-th-actions"></div><div class="lbg-th-body" id="lbg-th-body"><div class="lbg-th-items" id="lbg-th-items"></div></div></div></div>`;
+      box.querySelector('#lbg-th-portrait')?.addEventListener('click', (e) => {
+        e.stopPropagation();
         playKeySound('ui');
+        const p = box.querySelector('#lbg-th-portrait');
+        if (p) playOneShotAnimClass(p, 'glitch');
+      });
+      box.querySelector('#lbg-th-toggle')?.addEventListener('click', (e) => {
+        if (e.target instanceof HTMLElement && e.target.closest('#lbg-th-lang, #lbg-th-portrait')) return;
+        playKeySound('ui');
+        hideActionTooltip();
         const tk = box.dataset.turnKey || '';
         thoughtCollapsedTurn = (thoughtCollapsedTurn === tk) ? null : tk;
         box.classList.toggle('collapsed', thoughtCollapsedTurn === tk);
@@ -7030,43 +7771,95 @@
       });
     }
 
-    if (sig === thoughtLastRenderedSig) return;
+    // Track live combo stopwatch state continuously (even when sig is unchanged)
+    box.dataset.live = isLive ? '1' : '0';
+    box.dataset.startedAt = String(turnStartedAt);
+    const durMatchNow = workedTxt.match(/worked for\s+([0-9]+(?:\.[0-9]+)?\s*[a-z]+)/i);
+    if (durMatchNow) box.dataset.finalDur = durMatchNow[1];
+    else if (isLive) delete box.dataset.finalDur;
+    syncThoughtLiveTimer(box, isLive, turnStartedAt, durMatchNow ? durMatchNow[1] : '');
+
+    // Compare against PER-ELEMENT sig (never skip populating a freshly recreated box!)
+    if (!isFreshBox && box.dataset.lastSig === sig && box.querySelector('#lbg-th-portrait img')) return;
     const prevTurn = box.dataset.turnKey || '';
     const turnChanged = prevTurn !== String(data.turnKey);
+    const prevLive = box.dataset.prevLive === '1';
+    const prevErr = Number(box.dataset.prevErr || 0);
     box.dataset.turnKey = String(data.turnKey);
+    box.dataset.prevLive = isLive ? '1' : '0';
+    box.dataset.prevErr = String(curErrCount);
+    box.dataset.lastSig = sig;
     thoughtLastRenderedSig = sig;
 
     // Patch header smoothly in-place
     const portraitEl = box.querySelector('#lbg-th-portrait');
-    if (portraitEl && portraitEl.dataset.mask !== maskKey) {
-      portraitEl.dataset.mask = maskKey;
-      portraitEl.innerHTML = maskSrc ? `<img src="${maskSrc}" alt="${escHtml(maskObj.label)}" />` : '';
+    const phaseBarEl = box.querySelector('#lbg-th-phasebar');
+    if (phaseBarEl) phaseBarEl.setAttribute('data-phase', phaseKind);
+    if (portraitEl) {
+      const maskSwitched = Boolean(portraitEl.dataset.mask && portraitEl.dataset.mask !== maskKey);
+      if (portraitEl.dataset.mask !== maskKey || !portraitEl.querySelector('img')) {
+        portraitEl.dataset.mask = maskKey;
+        portraitEl.innerHTML = maskSrc ? `<img src="${maskSrc}" alt="${escHtml(maskObj.label)}" />` : '';
+      }
+      // React to mask swap, command error, or clean turn completion via animationend (zero timer desync!)
+      if (!turnChanged && curErrCount > prevErr) {
+        if (phaseBarEl) phaseBarEl.classList.add('err');
+        playOneShotAnimClass(portraitEl, 'react-err', null, () => {
+          if (phaseBarEl) phaseBarEl.classList.remove('err');
+        });
+      } else if (!turnChanged && prevLive && !isLive && isFinishedTurn) {
+        playOneShotAnimClass(portraitEl, 'react-win');
+      } else if (maskSwitched) {
+        playOneShotAnimClass(portraitEl, 'glitch');
+      }
     }
     const dotEl = box.querySelector('#lbg-th-dot');
     if (dotEl) dotEl.classList.toggle('live', isLive);
     const titleEl = box.querySelector('#lbg-th-title');
     if (titleEl && titleEl.textContent !== callsign) titleEl.textContent = callsign;
+    const metaEl = box.querySelector('#lbg-th-meta');
+    if (metaEl) {
+      const metaParts = [];
+      if (data.thoughts.length > 0) metaParts.push(`${data.thoughts.length} ${wantRu ? 'шаг.' : 'steps'}`);
+      if (acts.length > 0) metaParts.push(`${acts.length} ${wantRu ? 'действ.' : 'ops'}`);
+      if (acts.length > 0 && isLive && lastAct) {
+        const shortT = String(lastAct.target || '').slice(0, 22);
+        if (shortT) metaParts.push(`<span class="lbg-th-meta-accent">${escHtml((lastAct.verb || '') + ' ' + shortT)}</span>`);
+      }
+      metaEl.innerHTML = metaParts.join('<span class="lbg-th-meta-sep">·</span>');
+    }
     const langBtn = box.querySelector('#lbg-th-lang');
     if (langBtn) langBtn.textContent = wantRu ? 'RU' : 'EN';
 
     // Incrementally patch action pills (existing pills stay rock-steady; only new pills smoothly blur-slide in!)
     const actsBox = box.querySelector('#lbg-th-actions');
     if (actsBox) {
-      if (turnChanged) actsBox.innerHTML = '';
+      if (turnChanged) {
+        hideActionTooltip();
+        actsBox.innerHTML = '';
+      }
       actsBox.style.display = acts.length > 0 ? 'flex' : 'none';
       const wantKeys = new Set(acts.map((a) => `${a.kind}:${a.target}`));
       Array.from(actsBox.children).forEach((ch) => {
-        if (!wantKeys.has(ch.getAttribute('data-act-key'))) ch.remove();
+        if (!wantKeys.has(ch.getAttribute('data-act-key'))) {
+          hideActionTooltip();
+          ch.remove();
+        }
       });
       acts.forEach((a) => {
         const k = `${a.kind}:${a.target}`;
-        if (actsBox.querySelector(`[data-act-key="${CSS.escape(k)}"]`)) return;
-        const pill = document.createElement('span');
-        pill.className = 'lbg-th-act';
-        pill.setAttribute('data-kind', a.kind || 'read');
-        pill.setAttribute('data-act-key', k);
-        pill.innerHTML = `<span class="lbg-th-act-verb">${escHtml(a.verb || '')}</span><span class="lbg-th-act-tgt">${escHtml(a.target || '')}</span>`;
-        actsBox.appendChild(pill);
+        let pill = actsBox.querySelector(`[data-act-key="${CSS.escape(k)}"]`);
+        if (!pill) {
+          pill = document.createElement('span');
+          pill.className = 'lbg-th-act';
+          pill.setAttribute('data-kind', a.kind || 'read');
+          pill.setAttribute('data-act-key', k);
+          pill.innerHTML = `<span class="lbg-th-act-verb">${escHtml(a.verb || '')}</span><span class="lbg-th-act-tgt">${escHtml(a.target || '')}</span>`;
+          bindActionPillTooltip(pill);
+          actsBox.appendChild(pill);
+        }
+        pill.setAttribute('data-act-verb', a.verb || '');
+        pill.setAttribute('data-act-detail', a.detail || a.target || '');
       });
     }
 
@@ -7112,7 +7905,9 @@
 
     if (isLive && !isCollapsed) {
       const bodyEl = box.querySelector('#lbg-th-body');
-      if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+      if (bodyEl && (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 34)) {
+        bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
     }
   }
 
@@ -7127,14 +7922,18 @@
       const hadPrev = Boolean(lastKnownConvId);
       lastKnownConvId = convId;
       thoughtCollapsedTurn = null;
+      liveThoughtsData = null;
+      thoughtLastRenderedSig = '';
+      stopThoughtTimers();
+      hideActionTooltip();
       force = true;
       if (hadPrev) {
         const oldBox = document.getElementById(CHAT_THOUGHTS_ID);
         if (oldBox) {
+          oldBox.removeAttribute('id');
           oldBox.classList.add('vhs-out');
-          setTimeout(() => {
-            if (oldBox.classList.contains('vhs-out')) oldBox.remove();
-          }, 210);
+          oldBox.addEventListener('animationend', () => oldBox.remove(), { once: true });
+          setTimeout(() => { if (oldBox.isConnected) oldBox.remove(); }, 300);
         }
       }
     }
@@ -7145,8 +7944,16 @@
         convId,
         translateRu: cfg.inlineThoughtsRu !== false,
       });
+      if (convId && getActiveConvId() !== convId) return;
       if (res && res.ok) {
-        const changed = force || !liveThoughtsData || liveThoughtsData.updatedAt !== res.updatedAt || liveThoughtsData.turnKey !== res.turnKey || liveThoughtsData.count !== res.count;
+        const prevActLen = liveThoughtsData && Array.isArray(liveThoughtsData.actions) ? liveThoughtsData.actions.length : -1;
+        const nextActLen = Array.isArray(res.actions) ? res.actions.length : 0;
+        const prevLastA = prevActLen > 0 ? liveThoughtsData.actions[prevActLen - 1] : null;
+        const nextLastA = nextActLen > 0 ? res.actions[nextActLen - 1] : null;
+        const actChanged = prevActLen !== nextActLen || (prevLastA && nextLastA && (prevLastA.kind !== nextLastA.kind || prevLastA.target !== nextLastA.target || prevLastA.detail !== nextLastA.detail));
+        const errChanged = (liveThoughtsData ? Number(liveThoughtsData.errorCount || 0) : -1) !== Number(res.errorCount || 0);
+        const curBoxLive = document.getElementById(CHAT_THOUGHTS_ID)?.dataset.live === '1';
+        const changed = force || curBoxLive || actChanged || errChanged || !liveThoughtsData || liveThoughtsData.updatedAt !== res.updatedAt || liveThoughtsData.turnKey !== res.turnKey || liveThoughtsData.count !== res.count;
         liveThoughtsData = res;
         if (changed) renderInlineChatThoughts();
       }
@@ -7162,9 +7969,13 @@
       if (document.hidden) return;
       const cfg = currentState && currentState.config;
       if (!cfg || !cfg.enabled || cfg.inlineThoughtsEnabled === false) return;
+      const composerRoot = document.querySelector('.ag-lbg-composer-card, .surface-composer-card');
+      const hasStop = Boolean(composerRoot && composerRoot.querySelector('button[aria-label*="Stop" i], button[aria-label*="Cancel" i], [data-testid*="stop" i]'));
       const activeRun = Boolean(
         (usageData && usageData.isRunning) ||
-        document.querySelector('[data-testid="worked-for-collapsible"][aria-expanded="true"]') ||
+        hasStop ||
+        document.querySelector('[data-ag-lbg-working="1"]') ||
+        (document.getElementById(CHAT_THOUGHTS_ID)?.dataset.live === '1') ||
         getActiveConvId() !== lastKnownConvId
       );
       if (activeRun || !liveThoughtsData) {
@@ -7206,8 +8017,8 @@
     if (!fx) return;
     const colors = ['#ff2a85', '#00f5ff', '#ffe600', '#ff8a3d', '#c084fc'];
     const count = 5 + Math.floor(Math.random() * 5);
-    if (fxLayer.childElementCount > 14) return;
-    const cappedCount = Math.min(count, 16 - fxLayer.childElementCount);
+    if (fx.childElementCount > 14) return;
+    const cappedCount = Math.min(count, 16 - fx.childElementCount);
     for (let i = 0; i < cappedCount; i++) {
       setTimeout(() => {
         const em = document.createElement('div');
@@ -7222,12 +8033,13 @@
         em.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 90)}px`);
         em.style.setProperty('--dur', `${(3.2 + Math.random() * 2.6).toFixed(2)}s`);
         fx.appendChild(em);
-        setTimeout(() => em.remove(), 6000);
+        em.addEventListener('animationend', () => em.remove(), { once: true });
+        setTimeout(() => { if (em.isConnected) em.remove(); }, 6500);
       }, i * 140);
     }
   }
 
-  function showMascotWhisper(text) {
+  function showMascotWhisper(text, durationMs = 3200) {
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled || cfg.focusMode || cfg.mascotWhispers === false) return;
     const fab = document.getElementById(FAB_ID);
@@ -7246,17 +8058,27 @@
     w.style.top = `${Math.max(42, Math.round(fr.top - 36))}px`;
     w.classList.add('show');
     clearTimeout(mascotWhisperTimer);
-    mascotWhisperTimer = setTimeout(() => w.classList.remove('show'), 3200);
+    mascotWhisperTimer = setTimeout(() => w.classList.remove('show'), Math.max(1200, Number(durationMs) || 3200));
   }
 
   function animateMascot(kind) {
     const fab = document.getElementById(FAB_ID);
     if (!fab) return;
+    const cls = `anim-${kind}`;
     fab.classList.remove('anim-spin', 'anim-glitch', 'anim-pop');
     void fab.offsetWidth;
-    fab.classList.add(`anim-${kind}`);
+    fab.classList.add(cls);
+    const target = kind === 'pop' ? fab : (fab.querySelector('.hm-fab-mask') || fab);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      target.removeEventListener('animationend', finish);
+      fab.classList.remove(cls);
+    };
+    target.addEventListener('animationend', finish, { once: true });
     clearTimeout(mascotAnimTimer);
-    mascotAnimTimer = setTimeout(() => fab.classList.remove(`anim-${kind}`), 750);
+    mascotAnimTimer = setTimeout(finish, 800);
   }
 
   function triggerChaosEvent(manual = false) {
@@ -7429,7 +8251,7 @@
       fab.id = FAB_ID;
       fab.setAttribute('role', 'button');
       fab.setAttribute('tabindex', '0');
-      fab.title = 'Liquid Glass Miami — Click: Studio | Drag: Move | Right-click: Compact | Double-click: Surprise (Ctrl+Shift+B)';
+      fab.removeAttribute('title');
       document.body.appendChild(fab);
       makeDraggable(fab, 'fabPos', (e) => {
         e.stopPropagation();
@@ -7449,6 +8271,20 @@
         e.preventDefault();
         e.stopPropagation();
         playKeySound('ui');
+        if (fab.classList.contains('island-mode')) {
+          if (fab.classList.contains('island-moved')) {
+            fab.classList.remove('island-moved');
+            fab.style.left = '';
+            fab.style.top = '';
+            fab.style.right = '';
+            fab.style.bottom = '';
+            void savePatch({ islandPos: null }, true);
+            showToast('Dynamic Island: возвращён в шапку');
+          } else {
+            showToast('Потяни Остров куда хочешь • ПКМ вернёт в шапку');
+          }
+          return;
+        }
         const nextCompact = !(currentState && currentState.config && currentState.config.fabCompact);
         fab.classList.toggle('compact', nextCompact);
         void savePatch({ fabCompact: nextCompact }, true);
@@ -7761,6 +8597,7 @@
           <button class="lbg-chip ${cfg.hawaiiEdges === true || (cfg.hawaiiEdges !== false && cfg.preset === 'hawaii-85') ? 'active' : ''}" id="lbg-fx-hawaii">Hawaii '85 Edges</button>
           <button class="lbg-chip ${cfg.miamiCycle === true ? 'active' : ''}" id="lbg-fx-cycle" title="Auto time-of-day mood (${escHtml(getMiamiCycleInfo().label)})">Miami Cycle</button>
           <button class="lbg-chip ${cfg.sidebarGlow !== false ? 'active' : ''}" id="lbg-fx-sidebar">Sidebar Prism</button>
+          <button class="lbg-chip ${cfg.minimalSidebar !== false ? 'active' : ''}" id="lbg-fx-minsidebar" title="Clean airy sidebar: glow only on active, tagged & hovered chats">Minimal Sidebar</button>
           <button class="lbg-chip ${cfg.typingFx !== false ? 'active' : ''}" id="lbg-fx-typing">Typing Sparks</button>
           <button class="lbg-chip ${cfg.composerAlwaysGlow !== false ? 'active' : ''}" id="lbg-fx-comp-always">Glass Input Rim</button>
           <button class="lbg-chip ${cfg.audioReactive !== false ? 'active' : ''}" id="lbg-fx-audioreact">Music-Reactive</button>
@@ -7907,6 +8744,7 @@
           <button class="lbg-chip ${cfg.inlineThoughtsRu !== false ? 'active' : ''}" id="lbg-hud-thoughts-ru">Auto-RU Thoughts</button>
           <button class="lbg-chip ${cfg.usageHud === true ? 'active' : ''}" id="lbg-hud-en">Topbar Usage HUD</button>
           <button class="lbg-chip ${cfg.showAccountName !== false ? 'active' : ''}" id="lbg-hud-accname">Account on Bubble</button>
+          <button class="lbg-chip ${cfg.dynamicIsland !== false ? 'active' : ''}" id="lbg-hud-island" title="Top-center Apple Liquid Glass Dynamic Island with live audio wave">Dynamic Island</button>
           <button class="lbg-chip ${cfg.answeringMachineEnabled !== false ? 'active' : ''}" id="lbg-hud-am">50B Answering Machine</button>
           <button class="lbg-chip ${cfg.sidebarTagsEnabled !== false ? 'active' : ''}" id="lbg-hud-tags">Sidebar Mission Tags</button>
           <button class="lbg-chip ${cfg.smartTextDodge !== false ? 'active' : ''}" id="lbg-hud-dodge" title="Auto-slide or ghost floating widgets when they cover chat text">Smart Text Dodge</button>
@@ -8047,6 +8885,11 @@
       playKeySound('ui');
       void savePatch({ showAccountName: cfg.showAccountName === false }, true);
     });
+    panel.querySelector('#lbg-hud-island')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.dynamicIsland === false;
+      void savePatch({ dynamicIsland: next }, true).then(() => updateMaskVisuals());
+    });
     panel.querySelector('#lbg-hud-am')?.addEventListener('click', () => {
       playKeySound('ui');
       void savePatch({ answeringMachineEnabled: cfg.answeringMachineEnabled === false }, true);
@@ -8071,10 +8914,17 @@
       const fab = document.getElementById(FAB_ID);
       const mp = document.getElementById(MINI_PLAYER_ID);
       const st = document.getElementById(STUDIO_ID);
-      if (fab) { fab.style.left = ''; fab.style.top = ''; fab.style.right = '22px'; fab.style.bottom = '20px'; }
+      if (fab) {
+        fab.classList.remove('island-moved');
+        if (fab.classList.contains('island-mode')) {
+          fab.style.left = ''; fab.style.top = ''; fab.style.right = ''; fab.style.bottom = '';
+        } else {
+          fab.style.left = ''; fab.style.top = ''; fab.style.right = '22px'; fab.style.bottom = '20px';
+        }
+      }
       if (mp) { mp.style.left = '268px'; mp.style.top = ''; mp.style.right = ''; mp.style.bottom = '20px'; }
       if (st) { st.style.left = ''; st.style.top = ''; st.style.right = '22px'; st.style.bottom = '72px'; }
-      void savePatch({ fabPos: null, playerPos: null, studioPos: null, fabCompact: false }, true);
+      void savePatch({ fabPos: null, islandPos: null, playerPos: null, studioPos: null, fabCompact: false }, true);
       showToast('Widget positions reset');
     });
     const toggleHawaiiEdges = () => {
@@ -8192,6 +9042,12 @@
     panel.querySelector('#lbg-fx-sidebar')?.addEventListener('click', () => {
       playKeySound('ui');
       void savePatch({ sidebarGlow: cfg.sidebarGlow === false }, true);
+    });
+    panel.querySelector('#lbg-fx-minsidebar')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.minimalSidebar === false;
+      document.documentElement.classList.toggle('ag-lbg-minimal-sidebar', next);
+      void savePatch({ minimalSidebar: next }, true);
     });
     panel.querySelector('#lbg-fx-typing')?.addEventListener('click', () => {
       playKeySound('ui');
@@ -8533,7 +9389,14 @@
     resizeFluidCanvas();
     scanWindowControls();
     const cfg = currentState && currentState.config;
-    if (cfg && cfg.fabPos) applySavedPos(document.getElementById(FAB_ID), cfg.fabPos);
+    const fabEl = document.getElementById(FAB_ID);
+    if (fabEl) {
+      if (fabEl.classList.contains('island-mode')) {
+        if (cfg && cfg.islandPos) applySavedPos(fabEl, cfg.islandPos, true);
+      } else if (cfg && cfg.fabPos) {
+        applySavedPos(fabEl, cfg.fabPos);
+      }
+    }
     if (cfg && cfg.playerPos) applySavedPos(document.getElementById(MINI_PLAYER_ID), cfg.playerPos);
     if (cfg && cfg.studioPos) applySavedPos(document.getElementById(STUDIO_ID), cfg.studioPos);
     updateChatScrollProgress();
@@ -8555,10 +9418,19 @@
     setTimeout(() => card.classList.remove('ag-lbg-copy-flash'), 480);
   }, true);
 
-  // 144Hz throttled scroll scanner + ultra-thin GPU chat scroll-progress laser
+  // 144Hz throttled scroll scanner + rAF-batched GPU chat scroll-progress laser
   let lastScrollScanTs = 0;
-  window.addEventListener('scroll', () => {
-    updateChatScrollProgress();
+  let scrollProgressRaf = 0;
+  window.addEventListener('scroll', (e) => {
+    hideActionTooltip();
+    const tgt = e.target;
+    const isChatScroll = tgt === document || (tgt instanceof HTMLElement && (tgt.matches('[data-testid="autoscroll-viewport"]') || Boolean(tgt.querySelector('[data-testid="agent-response"]'))));
+    if (isChatScroll && !scrollProgressRaf) {
+      scrollProgressRaf = requestAnimationFrame(() => {
+        scrollProgressRaf = 0;
+        updateChatScrollProgress();
+      });
+    }
     scheduleSmartDodge(260);
     const now = performance.now();
     if (fastScrollRaf || now - lastScrollScanTs < 240) return;
@@ -8572,10 +9444,22 @@
     });
   }, { passive: true, capture: true });
 
+  // Prevent stuck drag/scrub flags when focus is lost or DOM redraws mid-drag
+  const resetTransientDragFlags = () => {
+    ostScrubbing = false;
+    isDraggingSlider = false;
+  };
+  window.addEventListener('blur', resetTransientDragFlags);
+  window.addEventListener('pointerup', resetTransientDragFlags, { passive: true });
+  window.addEventListener('pointercancel', resetTransientDragFlags, { passive: true });
+
   // Zero idle CPU/GPU when Antigravity is minimized or hidden
   document.addEventListener('visibilitychange', () => {
     document.documentElement.classList.toggle('ag-lbg-paused', document.hidden);
-    if (!document.hidden && ostPlaying) startAudioVisualizer();
+    if (!document.hidden) {
+      if (ostPlaying) startAudioVisualizer();
+      renderInlineChatThoughts();
+    }
   });
 
   let popoverRaf = 0;
@@ -8598,7 +9482,7 @@
       if (tgt instanceof HTMLElement && (
         tgt.isContentEditable ||
         tgt.tagName === 'TEXTAREA' ||
-        tgt.closest('[contenteditable="true"], textarea, #ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')
+        tgt.closest('[contenteditable="true"], textarea, #ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-lbg-island-menu, #ag-lbg-act-tip, #ag-lbg-toast, #ag-lbg-scan-beam, #ag-lbg-blank-guard, #ag-lbg-audio-edge, #ag-lbg-scroll-progress, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')
       )) {
         continue;
       }
@@ -8608,7 +9492,7 @@
       relevant = true;
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
+        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-lbg-island-menu, #ag-lbg-act-tip, #ag-lbg-toast, #ag-lbg-scan-beam, #ag-lbg-blank-guard, #ag-lbg-audio-edge, #ag-lbg-scroll-progress, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -8744,7 +9628,7 @@
             el.dispatchEvent(new InputEvent('input', { bubbles: true, data: parsed.text, inputType: 'insertText' }));
           }
         }
-        showFabWhisper('ЧЕРНОВИК ВОССТАНОВЛЕН', 2600);
+        showMascotWhisper('ЧЕРНОВИК ВОССТАНОВЛЕН', 2600);
         clearInterval(restoreInterval);
       } catch {
         clearInterval(restoreInterval);
@@ -8777,7 +9661,7 @@
     }, true).then(() => {
       triggerVhsSwitch(`ROULETTE: ${m.label}`);
       if (m.selectSfx) playGameSfx(m.selectSfx, 0.55, 1.0, 0);
-      showFabWhisper(`РУЛЕТКА: ${m.label.toUpperCase()}`, 2600);
+      showMascotWhisper(`РУЛЕТКА: ${m.label.toUpperCase()}`, 2600);
       if (ostPlaying) {
         const tracks = getOstTracks();
         if (tracks.length > 1) ostPlayIndex(Math.floor(Math.random() * tracks.length), true);
@@ -8831,6 +9715,7 @@
     const cfg0 = currentState && currentState.config;
     document.documentElement.classList.toggle('ag-lbg-code-glint', !cfg0 || cfg0.codeGlassGlint !== false);
     document.documentElement.classList.toggle('ag-lbg-compact-meta', !cfg0 || cfg0.compactMetaRows !== false);
+    document.documentElement.classList.toggle('ag-lbg-minimal-sidebar', !cfg0 || cfg0.minimalSidebar !== false);
 
     // 1. Focus Club Muffle on window blur/focus (strictly respects manual Club Muffled toggle!)
     window.addEventListener('blur', () => {
@@ -8873,7 +9758,7 @@
             void fab.offsetWidth;
             fab.classList.add('hm-fab-sassy');
           }
-          showFabWhisper(bsQuips[Math.floor(Math.random() * bsQuips.length)], 2400);
+          showMascotWhisper(bsQuips[Math.floor(Math.random() * bsQuips.length)], 2400);
         }
       } else if (e.key !== 'Backspace') {
         bsStreak = 0;
@@ -9003,6 +9888,7 @@
 
     for (const el of targets) {
       if (!(el instanceof HTMLElement)) continue;
+      if (el.classList.contains('island-mode')) { resetWidgetDodge(el); continue; }
       if (el.classList.contains('dragging') || el.matches(':hover')) continue;
       if (el.id === MINI_PLAYER_ID && !el.classList.contains('visible')) { resetWidgetDodge(el); continue; }
       if (el.id === 'ag-lbg-answering' && !el.classList.contains('visible')) { resetWidgetDodge(el); continue; }
@@ -9059,6 +9945,367 @@
     }
   }
 
+  // --- Dynamic Island Hover Account Switcher & Blank-Screen Recovery Guard (v3.1.0) ---
+  let islandMenuCloseTimer = 0;
+  let islandMenuAccounts = [];
+
+  function fmtAgoRu(ts) {
+    const diffSec = Math.max(0, Math.floor((Date.now() - Number(ts || 0)) / 1000));
+    if (diffSec < 60) return 'только что';
+    const m = Math.floor(diffSec / 60);
+    if (m < 60) return `${m} мин назад`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h} ч назад`;
+    const d = Math.floor(h / 24);
+    return `${d} дн назад`;
+  }
+
+  function fmtResetLeft(iso) {
+    if (!iso) return '';
+    const ms = Date.parse(iso) - Date.now();
+    if (!Number.isFinite(ms) || ms <= 0) return 'готов!';
+    const mins = Math.ceil(ms / 60000);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h >= 24 ? `${Math.floor(h / 24)}д ${h % 24}ч` : (h > 0 ? `${h}ч ${m}м` : `${m}м`);
+  }
+
+  function positionIslandMenu() {
+    const menu = document.getElementById('ag-lbg-island-menu');
+    const fab = document.getElementById(FAB_ID);
+    if (!menu || !fab) return;
+    const r = fab.getBoundingClientRect();
+    const mw = 308;
+    const left = Math.max(10, Math.min(window.innerWidth - mw - 10, Math.round(r.left + r.width * 0.5 - mw * 0.5)));
+    const top = Math.min(window.innerHeight - 240, Math.round(r.bottom + 8));
+    menu.style.left = `${left}px`;
+    menu.style.top = `${Math.max(38, top)}px`;
+  }
+
+  function renderIslandAccountMenu() {
+    const menu = document.getElementById('ag-lbg-island-menu');
+    if (!menu) return;
+    const list = Array.isArray(islandMenuAccounts) ? islandMenuAccounts : [];
+    const cardsHtml = list.length === 0
+      ? `<div style="font-size:11px;opacity:0.65;padding:6px 2px;">Нажми «Сохранить», чтобы добавить текущий аккаунт в сейф.</div>`
+      : list.map((a) => {
+          const q = a.quotas || {};
+          const nowMs = Date.now();
+          const r5Passed = q.reset5h && Number.isFinite(Date.parse(q.reset5h)) && Date.parse(q.reset5h) <= nowMs;
+          const rWPassed = q.resetWk && Number.isFinite(Date.parse(q.resetWk)) && Date.parse(q.resetWk) <= nowMs;
+          const p5 = r5Passed ? 100 : (q.gem5h != null ? Number(q.gem5h) : null);
+          const pW = rWPassed ? 100 : (q.gemWk != null ? Number(q.gemWk) : null);
+          const c5 = r5Passed ? 'ready' : (p5 == null ? 'ok' : (p5 <= 20 ? 'low' : p5 <= 45 ? 'mid' : 'ok'));
+          const cW = rWPassed ? 'ready' : (pW == null ? 'ok' : (pW <= 20 ? 'low' : pW <= 45 ? 'mid' : 'ok'));
+          const r5Txt = q.reset5h ? fmtResetLeft(q.reset5h) : '';
+          const p5Label = p5 != null ? `${p5}%${r5Txt ? ` · ${r5Txt}` : ''}` : '--%';
+          const pWLabel = pW != null ? `${pW}%` : '--%';
+          return `
+            <div class="lbg-im-card ${a.isActive ? 'active' : ''}" data-acc-switch="${escHtml(a.id)}" title="${a.isActive ? 'Текущий аккаунт' : (a.hasSnapshot ? 'Клик — переключиться в 1 клик (без браузера)' : 'Нет снапшота — войди в него 1 раз')}">
+              ${!a.isActive ? `<button type="button" class="lbg-im-del" data-acc-del="${escHtml(a.id)}" title="Удалить из списка">&times;</button>` : ''}
+              <div class="lbg-im-top">
+                <span class="lbg-im-name">${escHtml(a.name || 'Account')}</span>
+                ${a.isActive
+                  ? '<span class="lbg-im-badge">АКТИВЕН</span>'
+                  : (a.hasSnapshot
+                    ? `<span class="lbg-im-time">${escHtml(fmtAgoRu(a.lastSeenAt))}</span>`
+                    : '<span class="lbg-im-badge pending">ВОЙДИ 1 РАЗ</span>')}
+              </div>
+              ${a.email ? `<div class="lbg-im-email">${escHtml(a.email)}</div>` : ''}
+              <div class="lbg-im-quotas">
+                <span class="lbg-im-q">
+                  <span class="lbg-im-qrow"><span class="lbg-im-qlbl">5h</span><span class="lbg-im-qval ${c5}">${escHtml(p5Label)}</span></span>
+                  <span class="lbg-im-qbar ${c5}"><i style="width:${p5 != null ? Math.max(4, Math.min(100, p5)) : 0}%;"></i></span>
+                </span>
+                <span class="lbg-im-q">
+                  <span class="lbg-im-qrow"><span class="lbg-im-qlbl">wk</span><span class="lbg-im-qval ${cW}">${escHtml(pWLabel)}</span></span>
+                  <span class="lbg-im-qbar ${cW}"><i style="width:${pW != null ? Math.max(4, Math.min(100, pW)) : 0}%;"></i></span>
+                </span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+    menu.innerHTML = `
+      <div class="lbg-im-head">
+        <span class="lbg-im-title">АККАУНТЫ</span>
+        <span style="display:inline-flex;gap:5px;align-items:center;">
+          <button type="button" class="lbg-im-save" id="lbg-im-add" title="Добавить ещё аккаунт (текущий сохранится в сейф без отзыва токена)">+ Акк</button>
+          <button type="button" class="lbg-im-save" id="lbg-im-save" title="Обновить снапшот и квоты сейчас">&#8635;</button>
+        </span>
+      </div>
+      <div class="lbg-im-list">${cardsHtml}</div>
+    `;
+    let accountOpBusy = false;
+    const setMenuBusy = (busy) => {
+      accountOpBusy = busy;
+      menu.querySelectorAll('button, [data-acc-switch]').forEach((el) => {
+        el.style.pointerEvents = busy ? 'none' : '';
+        el.style.opacity = busy ? '0.6' : '';
+      });
+    };
+    menu.querySelector('#lbg-im-add')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (accountOpBusy) return;
+      playKeySound('ui');
+      if (typeof api.addNewAccount !== 'function') { showToast('Обнови app.asar через reapply.ps1'); return; }
+      setMenuBusy(true);
+      try {
+        showToast('Сохраняю текущий акк и открываю чистый вход...');
+        const res = await api.addNewAccount();
+        if (!res || !res.ok) {
+          showToast(`Ошибка: ${(res && res.error) || 'не удалось открыть вход'}`);
+          setMenuBusy(false);
+        }
+      } catch (err) {
+        showToast(`Ошибка: ${String(err && err.message ? err.message : err)}`);
+        setMenuBusy(false);
+      }
+    });
+    menu.querySelector('#lbg-im-save')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (accountOpBusy) return;
+      playKeySound('ui');
+      if (typeof api.saveCurrentAccount !== 'function') { showToast('Обнови app.asar через reapply.ps1'); return; }
+      setMenuBusy(true);
+      try {
+        const res = await api.saveCurrentAccount();
+        if (res && res.accounts) islandMenuAccounts = res.accounts;
+        renderIslandAccountMenu();
+        if (res && res.ok) {
+          showToast('Снапшот аккаунта сохранён в сейф');
+        } else {
+          showToast(`Ошибка: ${(res && res.error) || 'не удалось сохранить'}`);
+        }
+      } catch (err) {
+        showToast(`Ошибка: ${String(err && err.message ? err.message : err)}`);
+      } finally {
+        setMenuBusy(false);
+      }
+    });
+    menu.querySelectorAll('[data-acc-del]').forEach((b) => {
+      b.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (accountOpBusy) return;
+        playKeySound('ui');
+        const id = b.getAttribute('data-acc-del');
+        if (typeof api.deleteAccount !== 'function') return;
+        setMenuBusy(true);
+        try {
+          const delRes = await api.deleteAccount(id);
+          if (!delRes || !delRes.ok) {
+            showToast(`Не удалось удалить: ${(delRes && delRes.error) || 'ошибка'}`);
+          } else {
+            const next = await api.getAccounts();
+            if (next && next.ok) islandMenuAccounts = next.accounts || [];
+            renderIslandAccountMenu();
+            showToast('Аккаунт удалён из сейфа');
+          }
+        } catch (err) {
+          showToast(`Ошибка удаления: ${String(err && err.message ? err.message : err)}`);
+        } finally {
+          setMenuBusy(false);
+        }
+      });
+    });
+    menu.querySelectorAll('[data-acc-switch]').forEach((card) => {
+      card.addEventListener('click', async (e) => {
+        if (e.target instanceof HTMLElement && e.target.closest('[data-acc-del]')) return;
+        if (card.classList.contains('active') || accountOpBusy) return;
+        e.stopPropagation();
+        playKeySound('ui');
+        const id = card.getAttribute('data-acc-switch');
+        if (typeof api.switchAccount !== 'function') return;
+        setMenuBusy(true);
+        try {
+          const res = await api.switchAccount(id);
+          if (res && res.ok) {
+            showToast('Переключаю аккаунт — перезапускаю Antigravity...');
+          } else {
+            showToast(`Не удалось переключить: ${(res && res.error) || 'ошибка'}`);
+            setMenuBusy(false);
+          }
+        } catch (err) {
+          showToast(`Не удалось переключить: ${String(err && err.message ? err.message : err)}`);
+          setMenuBusy(false);
+        }
+      });
+    });
+  }
+
+  function initIslandAccountSwitcher() {
+    const fab = document.getElementById(FAB_ID);
+    if (!fab || document.getElementById('ag-lbg-island-menu')) return;
+    const menu = document.createElement('div');
+    menu.id = 'ag-lbg-island-menu';
+    document.body.appendChild(menu);
+
+    let openReqSeq = 0;
+    const openMenu = async () => {
+      clearTimeout(islandMenuCloseTimer);
+      if (fab.classList.contains('dragging') || studioOpen) return;
+      if (typeof api.getAccounts !== 'function') return;
+      const mySeq = ++openReqSeq;
+      if (islandMenuAccounts.length > 0 || menu.innerHTML.trim()) {
+        positionIslandMenu();
+        menu.classList.add('open');
+      }
+      try {
+        const res = await api.getAccounts();
+        if (mySeq !== openReqSeq) return;
+        if (res && res.ok) {
+          islandMenuAccounts = res.accounts || [];
+          renderIslandAccountMenu();
+          positionIslandMenu();
+          menu.classList.add('open');
+          if (res.switchNotice && res.switchNotice.message) {
+            showToast(res.switchNotice.message);
+          }
+        }
+      } catch {}
+    };
+    if (typeof api.getAccounts === 'function') {
+      void api.getAccounts().then((res) => {
+        if (res && res.ok) {
+          islandMenuAccounts = res.accounts || [];
+          if (res.switchNotice && res.switchNotice.message) {
+            showToast(res.switchNotice.message);
+          }
+        }
+      }).catch(() => {});
+    }
+    const scheduleClose = () => {
+      clearTimeout(islandMenuCloseTimer);
+      islandMenuCloseTimer = setTimeout(() => menu.classList.remove('open'), 260);
+    };
+
+    fab.addEventListener('mouseenter', () => { void openMenu(); });
+    fab.addEventListener('mouseleave', scheduleClose);
+    menu.addEventListener('mouseenter', () => clearTimeout(islandMenuCloseTimer));
+    menu.addEventListener('mouseleave', scheduleClose);
+  }
+
+  let islandSmartCenterRaf = 0;
+  let lastIslandSmartCx = -1;
+
+  function updateIslandSmartCenter() {
+    islandSmartCenterRaf = 0;
+    const fab = document.getElementById(FAB_ID);
+    if (!fab || !fab.classList.contains('island-mode')) return;
+    if (fab.classList.contains('island-moved') || fab.classList.contains('dragging')) return;
+
+    const vw = window.innerWidth || 1280;
+    let sidebarRight = 0;
+    const sidebarCands = document.querySelectorAll('aside, nav');
+    for (const el of sidebarCands) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.closest('#ag-liquid-bg-studio, #ag-lbg-island-menu')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.left <= 16 && r.width >= 70 && r.width <= vw * 0.45 && r.height >= 240) {
+        if (r.right > sidebarRight) sidebarRight = r.right;
+      }
+    }
+
+    // Also inspect if an active chat view is visible on screen
+    const hasChatArea = Boolean(
+      document.querySelector('[data-testid="conversation-view"], [data-testid="agent-response"], [contenteditable="true"]')
+    );
+
+    // When sidebar is collapsed (sidebarRight === 0) or outside a chat -> true window center (vw / 2)
+    // When sidebar is open inside a chat -> smooth center of the chat viewport right of sidebar
+    let targetCx = vw * 0.5;
+    if (sidebarRight > 40 && hasChatArea) {
+      targetCx = sidebarRight + (vw - sidebarRight) * 0.5;
+    }
+
+    const fabW = Math.max(192, fab.offsetWidth || 204);
+    const minCx = (sidebarRight > 40 ? sidebarRight + fabW * 0.5 + 16 : fabW * 0.5 + 64);
+    const maxCx = vw - 148 - fabW * 0.5;
+    if (maxCx > minCx) {
+      targetCx = Math.max(minCx, Math.min(maxCx, targetCx));
+    } else {
+      targetCx = vw * 0.5;
+    }
+
+    const rounded = Math.round(targetCx);
+    if (Math.abs(rounded - lastIslandSmartCx) >= 2) {
+      lastIslandSmartCx = rounded;
+      fab.style.setProperty('--lbg-island-cx', `${rounded}px`);
+      const menu = document.getElementById('ag-lbg-island-menu');
+      if (menu && menu.classList.contains('open')) {
+        setTimeout(positionIslandMenu, 180);
+      }
+    }
+  }
+
+  function scheduleIslandSmartCenter() {
+    if (islandSmartCenterRaf) return;
+    islandSmartCenterRaf = requestAnimationFrame(updateIslandSmartCenter);
+  }
+
+  function initIslandSmartCenter() {
+    scheduleIslandSmartCenter();
+    window.addEventListener('resize', scheduleIslandSmartCenter, { passive: true });
+    window.addEventListener('focus', scheduleIslandSmartCenter, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) scheduleIslandSmartCenter();
+    });
+    if (typeof ResizeObserver === 'function') {
+      try {
+        const ro = new ResizeObserver(() => scheduleIslandSmartCenter());
+        ro.observe(document.body);
+        const attachSidebarObs = () => {
+          document.querySelectorAll('aside, nav, main').forEach((n) => {
+            if (n instanceof HTMLElement && !n.dataset.lbgCenterObs) {
+              n.dataset.lbgCenterObs = '1';
+              ro.observe(n);
+            }
+          });
+        };
+        attachSidebarObs();
+        const mo = new MutationObserver(() => {
+          attachSidebarObs();
+          scheduleIslandSmartCenter();
+        });
+        mo.observe(document.body, { childList: true, subtree: false });
+      } catch {}
+    }
+  }
+
+  function startBlankScreenGuard() {
+    let blankTicks = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      let hasUi = Boolean(
+        document.querySelector('aside, nav, main, [data-testid="conversation-view"], [contenteditable="true"], textarea')
+      );
+      // Do NOT false-trigger on Antigravity login / onboarding / welcome screens!
+      if (!hasUi) {
+        const nativeCands = document.querySelectorAll('button, input, form, h1, h2');
+        for (const el of nativeCands) {
+          if (!(el instanceof HTMLElement)) continue;
+          if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-lbg-island-menu, #ag-lbg-blank-guard, #ag-lbg-mini-player, #ag-lbg-act-tip')) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 12 && r.height > 12) { hasUi = true; break; }
+        }
+      }
+      const existing = document.getElementById('ag-lbg-blank-guard');
+      if (hasUi) {
+        blankTicks = 0;
+        if (existing) existing.remove();
+        return;
+      }
+      blankTicks++;
+      if (blankTicks >= 3 && !existing) {
+        const g = document.createElement('div');
+        g.id = 'ag-lbg-blank-guard';
+        g.innerHTML = `<span>Интерфейс Antigravity отвалился</span><button type="button" id="ag-lbg-bg-recover">Восстановить</button>`;
+        g.querySelector('#ag-lbg-bg-recover')?.addEventListener('click', () => window.location.reload());
+        document.body.appendChild(g);
+      }
+    }, 1800);
+  }
+
   async function boot() {
     ensureBaseStyles();
     ensureBackdropRoot();
@@ -9069,8 +10316,12 @@
     const staleAf = document.getElementById('ag-lbg-ai-feed');
     if (staleAf) staleAf.remove();
     preloadGameSfx();
-    const state = await api.getState();
-    applyState(state, true);
+    try {
+      const state = await api.getState();
+      if (state) applyState(state, true);
+    } catch (err) {
+      console.error('[LiquidBG] initial getState failed:', err);
+    }
     api.onStateChanged((next) => applyState(next, !isDraggingSlider));
     if (typeof api.onUpdateStatus === 'function') {
       api.onUpdateStatus((st) => {
@@ -9105,6 +10356,9 @@
     setTimeout(updateChatScrollProgress, 600);
     initComposerDraftGuard();
     initLivingFeaturesV27();
+    initIslandAccountSwitcher();
+    initIslandSmartCenter();
+    startBlankScreenGuard();
     observer.observe(document.body, { childList: true, subtree: true });
     setTimeout(scheduleScan, 300);
     setTimeout(scheduleScan, 1200);
