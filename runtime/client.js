@@ -1,6 +1,7 @@
 (() => {
   if (window.__agLiquidBgClientActive) return;
   window.__agLiquidBgClientActive = true;
+  window.__AG_LIQUID_BG_VER__ = '2.2.2';
 
   const api = window.__agLiquidBg;
   if (!api) return;
@@ -223,6 +224,7 @@
   };
 
   function getHmPack() {
+    return (window.__AG_HM_PACK__ && typeof window.__AG_HM_PACK__ === 'object') ? window.__AG_HM_PACK__ : null;
   }
 
   function getHmSprite(key) {
@@ -1830,17 +1832,19 @@
         background-image: none !important;
       }
 
+      /* Compact left sidebar ONLY gets backdrop-filter (capped 12px = 144Hz GPU budget!) */
       html.ag-lbg-enabled [data-ag-lbg-surface="panel"] {
         background-color: rgba(var(--ag-lbg-rgb, 16, 18, 26), var(--lbg-surface-opacity)) !important;
-        backdrop-filter: blur(min(var(--lbg-glass-blur), 14px)) saturate(var(--lbg-glass-sat)) !important;
-        -webkit-backdrop-filter: blur(min(var(--lbg-glass-blur), 14px)) saturate(var(--lbg-glass-sat)) !important;
+        backdrop-filter: blur(min(var(--lbg-glass-blur), 12px)) saturate(min(var(--lbg-glass-sat), 1.55)) !important;
+        -webkit-backdrop-filter: blur(min(var(--lbg-glass-blur), 12px)) saturate(min(var(--lbg-glass-sat), 1.55)) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
       }
 
-      /* Avoid stacked fullscreen backdrop-filters on subtle inner cards — pure frosted tint = 144fps scroll! */
+      /* Secondary panes & inner cards: crisp frosted tint with ZERO stacked backdrop-filter = locked 144fps! */
       html.ag-lbg-enabled [data-ag-lbg-surface="subtle"] {
-        background-color: rgba(var(--ag-lbg-rgb, 18, 20, 28), calc(var(--lbg-surface-opacity) * 0.68)) !important;
+        background-color: rgba(var(--ag-lbg-rgb, 18, 20, 28), calc(var(--lbg-surface-opacity) * 0.62)) !important;
         border: 1px solid rgba(255, 255, 255, 0.08) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
       }
 
       /* REAL Chat & Composer Font Scaling (14px - 26px) + Dynamic Living Readability */
@@ -1889,22 +1893,25 @@
         box-shadow: 0 0 14px rgba(0, 245, 255, 0.38), 0 0 10px rgba(255, 42, 133, 0.28) !important;
       }
 
-      /* Chat collapsible/thinking/status bars — crisp readable dark frosted glass (no pink washout!) */
+      /* === FIRST-PAINT LIQUID GLASS MIAMI FOR ALL NATIVE ANTIGRAVITY CHAT CARDS === */
+      /* 1. Worked-for toggle button, Hook/Tool/Running rows, Tool groups, Step plans — single clean glass card (zero nested double boxes!) */
+      html.ag-lbg-enabled [data-testid="worked-for-collapsible"],
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(125deg, rgba(14, 19, 32, 0.64) 0%, rgba(22, 16, 36, 0.62) 100%) !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
-        border-radius: 12px !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease, background-image 0.18s ease !important;
+        background-image: linear-gradient(125deg, rgba(14, 20, 36, 0.50) 0%, rgba(26, 15, 42, 0.48) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, rgba(255, 255, 255, 0.14)) !important;
+        border-radius: 11px !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease, background-image 0.16s ease !important;
       }
+      html.ag-lbg-enabled [data-testid="worked-for-collapsible"]:hover,
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover {
-        background-image: linear-gradient(125deg, rgba(16, 24, 42, 0.80) 0%, rgba(28, 18, 44, 0.78) 100%) !important;
-        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 52%, rgba(255, 255, 255, 0.22)) !important;
+        background-image: linear-gradient(125deg, rgba(16, 26, 46, 0.68) 0%, rgba(32, 18, 50, 0.66) 100%) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 56%, rgba(255, 255, 255, 0.24)) !important;
         box-shadow:
-          0 6px 22px rgba(0, 0, 0, 0.36),
-          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 20%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+          0 6px 20px rgba(0, 0, 0, 0.34),
+          0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"] > *,
       html.ag-lbg-enabled [data-ag-lbg-chat-bar="1"]:hover > * {
@@ -1912,10 +1919,57 @@
         background-image: none !important;
       }
 
-      /* User chat message bubbles: clean frosted Liquid Glass without nested blur lag */
+      /* Hook Json PreInvocation / Running ... / Ran ... / Tool Group / Step Plan cards */
+      html.ag-lbg-enabled [data-testid="system-message-row"] > div,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"],
+      html.ag-lbg-enabled [data-testid="step-plan"] {
+        background-color: transparent !important;
+        background-image:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.01) 44%, rgba(0, 0, 0, 0.05) 100%),
+          linear-gradient(132deg, rgba(14, 20, 36, 0.46) 0%, rgba(28, 14, 44, 0.44) 54%, rgba(10, 26, 40, 0.46) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, rgba(255, 255, 255, 0.14)) !important;
+        border-radius: 13px !important;
+        box-shadow:
+          0 6px 20px rgba(0, 0, 0, 0.28),
+          inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+        overflow: hidden;
+        transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+      }
+      html.ag-lbg-enabled [data-testid="system-message-row"] > div:hover,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"]:hover,
+      html.ag-lbg-enabled [data-testid="step-plan"]:hover {
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 48%, rgba(0, 245, 255, 0.36)) !important;
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.36),
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 16%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+      }
+      /* Wipe nested opaque grey/black boxes inside system/tool rows so expanded "$ ..." command blocks stay translucent glass */
+      html.ag-lbg-enabled [data-testid="system-message-row"] > div div,
+      html.ag-lbg-enabled [data-testid="system-message-row"] > div button,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"] div,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"] button {
+        background-color: transparent !important;
+        background-image: none !important;
+      }
+      html.ag-lbg-enabled [data-testid="system-message-row"] > div button:hover,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"] button:hover {
+        background-color: rgba(255, 255, 255, 0.06) !important;
+      }
+      html.ag-lbg-enabled [data-testid="system-message-row"] pre,
+      html.ag-lbg-enabled [data-testid="tool-group-collapsible"] pre {
+        background: rgba(8, 12, 24, 0.36) !important;
+        border: none !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+
+      /* 2. User chat message bubbles: clean frosted Liquid Glass natively via data-testid */
+      html.ag-lbg-enabled [data-testid="user-message-bubble"],
       html.ag-lbg-enabled [data-ag-lbg-user-bubble="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(125deg, rgba(24, 38, 68, 0.58) 0%, rgba(52, 24, 68, 0.56) 52%, rgba(18, 48, 64, 0.58) 100%) !important;
+        background-image: linear-gradient(125deg, rgba(24, 38, 68, 0.56) 0%, rgba(52, 24, 68, 0.54) 52%, rgba(18, 48, 64, 0.56) 100%) !important;
         border: 1px solid rgba(120, 220, 255, 0.28) !important;
         box-shadow:
           0 8px 24px rgba(0, 0, 0, 0.34),
@@ -1923,21 +1977,31 @@
           inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
       }
 
-      /* Chat code cards (wrapper + header + pre + inner wrappers): genuine translucent Liquid Glass Miami */
+      /* 3. Markdown Code Blocks (.md-code-surface lives INSIDE <pre>!) — instant first-paint Liquid Glass, ZERO black fill & ZERO double border! */
+      html.ag-lbg-enabled pre:has(.md-code-surface) {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+      }
+      html.ag-lbg-enabled .md-code-surface,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] {
         background-color: transparent !important;
         background-image:
-          linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 42%, rgba(0, 0, 0, 0.06) 100%),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.015) 42%, rgba(0, 0, 0, 0.06) 100%),
           linear-gradient(135deg, rgba(14, 20, 36, 0.44) 0%, rgba(30, 14, 46, 0.42) 52%, rgba(10, 26, 40, 0.44) 100%) !important;
         border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.16)) !important;
         border-radius: 14px !important;
         box-shadow:
           0 10px 28px rgba(0, 0, 0, 0.34),
-          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 10%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 11%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
         overflow: hidden !important;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
       }
+      html.ag-lbg-enabled .md-code-surface:hover,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"]:hover {
         border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(0, 245, 255, 0.42)) !important;
         box-shadow:
@@ -1945,26 +2009,30 @@
           0 0 20px color-mix(in srgb, var(--hm-c1, #ff2a85) 18%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
       }
-      /* Wipe ALL opaque nested Tailwind dark backgrounds inside the code card */
+      /* Wipe ALL opaque nested Tailwind dark backgrounds inside .md-code-surface */
+      html.ag-lbg-enabled .md-code-surface > div:not(:first-child),
+      html.ag-lbg-enabled .md-code-surface .code-block,
+      html.ag-lbg-enabled .md-code-surface code,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] div,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre,
-      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre > code,
-      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] [data-ag-lbg-code="1"] {
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre > code {
         background: transparent !important;
         background-color: transparent !important;
         background-image: none !important;
-        border-color: rgba(255, 255, 255, 0.08) !important;
         box-shadow: none !important;
       }
+      html.ag-lbg-enabled .md-code-surface > div:first-child,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] > div:first-child {
-        background-image: linear-gradient(90deg, rgba(255, 42, 133, 0.14), rgba(0, 245, 255, 0.11), rgba(168, 85, 247, 0.10)) !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+        background-color: transparent !important;
+        background-image: linear-gradient(90deg, rgba(255, 42, 133, 0.15), rgba(0, 245, 255, 0.11), rgba(168, 85, 247, 0.11)) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.11) !important;
       }
+      html.ag-lbg-enabled .md-code-surface button:hover,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] button:hover {
         background-color: rgba(255, 255, 255, 0.14) !important;
         border-radius: 6px !important;
       }
-      html.ag-lbg-enabled [data-ag-lbg-code="1"] {
+      html.ag-lbg-enabled [data-ag-lbg-code="1"]:not(:has(.md-code-surface)) {
         background-color: transparent !important;
         background-image: linear-gradient(135deg, rgba(14, 20, 36, 0.46) 0%, rgba(28, 14, 44, 0.46) 50%, rgba(10, 26, 40, 0.46) 100%) !important;
         border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, rgba(255, 255, 255, 0.16)) !important;
@@ -1973,17 +2041,27 @@
           0 10px 26px rgba(0, 0, 0, 0.34),
           inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
       }
+      html.ag-lbg-enabled .md-code-surface code,
       html.ag-lbg-enabled [data-ag-lbg-code="1"] code {
         font-size: calc(var(--lbg-chat-font) * 0.86) !important;
         line-height: 1.55 !important;
       }
 
-      /* Diff / "N files changed +X -Y | Review" cards: translucent Liquid Glass Miami bar (wipes nested opaque fills!) */
+      /* 4. Diff / "N files changed +X -Y | Review" cards — direct native selector, ONE sleek glass border (zero double box!) */
+      html.ag-lbg-enabled [data-testid="changed-files-card"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      html.ag-lbg-enabled .files-changed-header,
+      html.ag-lbg-enabled [data-testid="changed-files-card-header"],
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] {
         background-color: transparent !important;
         background-image:
           linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 50%, transparent 100%),
-          linear-gradient(120deg, rgba(18, 28, 52, 0.44) 0%, rgba(40, 16, 54, 0.42) 52%, rgba(12, 34, 48, 0.44) 100%) !important;
+          linear-gradient(120deg, rgba(18, 28, 52, 0.46) 0%, rgba(40, 16, 54, 0.44) 52%, rgba(12, 34, 48, 0.46) 100%) !important;
         border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.16)) !important;
         border-radius: 13px !important;
         box-shadow:
@@ -1992,6 +2070,8 @@
           inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
         transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
       }
+      html.ag-lbg-enabled .files-changed-header:hover,
+      html.ag-lbg-enabled [data-testid="changed-files-card-header"]:hover,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"]:hover {
         border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 56%, rgba(0, 245, 255, 0.42)) !important;
         box-shadow:
@@ -1999,6 +2079,7 @@
           0 0 18px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
       }
+      html.ag-lbg-enabled .files-changed-header > div,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] div,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] a {
         background: transparent !important;
@@ -2006,15 +2087,19 @@
         background-image: none !important;
         box-shadow: none !important;
       }
+      html.ag-lbg-enabled [data-testid="changed-files-card-review"],
+      html.ag-lbg-enabled .files-changed-header button,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button {
-        background: linear-gradient(135deg, rgba(0, 245, 255, 0.12), rgba(255, 42, 133, 0.12)) !important;
-        border: 1px solid rgba(255, 255, 255, 0.18) !important;
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.14), rgba(255, 42, 133, 0.14)) !important;
+        border: 1px solid rgba(255, 255, 255, 0.20) !important;
         border-radius: 8px !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
         transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
       }
+      html.ag-lbg-enabled [data-testid="changed-files-card-review"]:hover,
+      html.ag-lbg-enabled .files-changed-header button:hover,
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button:hover {
-        background: linear-gradient(135deg, rgba(0, 245, 255, 0.24), rgba(255, 42, 133, 0.24)) !important;
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.26), rgba(255, 42, 133, 0.26)) !important;
         border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 65%, #fff) !important;
         box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent) !important;
       }
@@ -2202,17 +2287,14 @@
         100% { background-position: 220% 100%; }
       }
 
-      /* === LIQUID GLASS SHIMMER TEXT MODE === */
+      /* === LIQUID GLASS SHIMMER TEXT MODE (100% GPU-composited, zero background-position CPU repaints!) === */
       html.ag-lbg-enabled.ag-lbg-txt-liquid [data-ag-lbg-chat-text="1"][data-ag-lbg-heading],
       html.ag-lbg-enabled.ag-lbg-txt-liquid [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-liquid [data-ag-lbg-chat-text="1"] b {
         background: linear-gradient(95deg, #ffffff 0%, #c8f1ff 30%, var(--lbg-accent) 50%, #f5d0ff 72%, #ffffff 100%);
-        background-size: 240% auto;
         -webkit-background-clip: text;
         background-clip: text;
         -webkit-text-fill-color: transparent;
-        filter: drop-shadow(0 0 10px color-mix(in srgb, var(--lbg-accent) 42%, transparent));
-        animation: agLbgShimmer 5.5s ease-in-out infinite;
       }
 
       html.ag-lbg-enabled .ag-lbg-reveal {
@@ -2220,13 +2302,13 @@
       }
 
       @keyframes agLbgTextIn {
-        from { opacity: 0; transform: translateY(7px) scale(0.992); filter: blur(4px); }
-        to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        from { opacity: 0; transform: translateY(7px) scale(0.992); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
-      @keyframes agLbgShimmer {
-        0%, 100% { background-position: 0% center; }
-        50% { background-position: 100% center; }
+      @keyframes agLbgSoftGlow {
+        0%, 100% { opacity: 0.86; }
+        50% { opacity: 1; }
       }
 
       /* Fix top-right native window control buttons */
@@ -2267,9 +2349,19 @@
         position: relative !important;
         border-radius: 18px !important;
         border: 1px solid rgba(255, 255, 255, 0.14) !important;
-        background: rgba(11, 14, 22, 0.74) !important;
+        background: rgba(11, 14, 22, 0.72) !important;
         background-image: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
         transition: box-shadow 0.28s ease, border-color 0.24s ease !important;
+      }
+      html.ag-lbg-enabled .ag-lbg-composer-card .surface-composer-card {
+        background: transparent !important;
+        background-color: transparent !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card::before {
@@ -2350,20 +2442,18 @@
         background-color: transparent !important;
       }
 
-      /* Sidebar Iridescent Sections — razor-sharp luminous text + clean dot accent + glass icon buttons (zero blurry box halo!) */
+      /* Sidebar Iridescent Sections — razor-sharp luminous text + clean dot accent + glass icon buttons (zero CPU repaint!) */
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head] {
         display: inline-flex !important;
         align-items: center !important;
         gap: 6px !important;
         font-weight: 700 !important;
         letter-spacing: 0.05em !important;
-        background-size: 220% auto !important;
         -webkit-background-clip: text !important;
         background-clip: text !important;
         -webkit-text-fill-color: transparent !important;
         filter: none !important;
         text-shadow: none !important;
-        animation: agLbgShimmer 7s ease-in-out infinite !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-sec-head]::before {
         content: "";
@@ -2423,7 +2513,6 @@
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item]:hover {
         filter: brightness(1.14);
-        animation: agLbgCardFlow 6s ease-in-out infinite !important;
       }
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] *,
       html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-ag-lbg-item] *::before,
@@ -2518,12 +2607,11 @@
         transform: translate3d(var(--lbg-px, 0px), var(--lbg-py, 0px), 0) scale(var(--lbg-media-scale));
         will-change: transform;
       }
-      /* Zero fullscreen 46px filter blur! Radial gradients are already naturally soft -> saves ~12ms GPU per frame! */
+      /* Zero fullscreen 46px filter blur AND zero mix-blend-mode framebuffer readback -> locked 144Hz GPU! */
       #ag-lbg-orbs {
-        position: absolute; inset: -16%; opacity: var(--lbg-iridescence);
-        mix-blend-mode: screen;
+        position: absolute; inset: -16%; opacity: calc(var(--lbg-iridescence) * 0.72);
         transform: scale(calc(1 + var(--lbg-bass, 0) * 0.055));
-        will-change: transform, opacity;
+        will-change: transform;
         transition: opacity 0.35s ease;
       }
       .ag-lbg-orb { position: absolute; border-radius: 50%; will-change: transform; }
@@ -2531,16 +2619,14 @@
       .ag-lbg-orb-2 { width: 62vmax; height: 62vmax; bottom: -18%; right: -12%; animation: agLbgDrift2 calc(var(--lbg-anim-dur) * 1.21) ease-in-out infinite alternate; }
       .ag-lbg-orb-3 { width: 52vmax; height: 52vmax; top: 24%; left: 30%; animation: agLbgDrift3 calc(var(--lbg-anim-dur) * 0.85) ease-in-out infinite alternate; }
 
-      /* No fullscreen 20px CSS blur on canvas — radial gradients are already silky -> 144fps mouse trails! */
+      /* No fullscreen 20px CSS blur or mix-blend-mode on canvas -> 144fps mouse trails! */
       #ag-lbg-fluid-canvas {
         position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-        mix-blend-mode: screen; opacity: 0.72; will-change: contents;
+        opacity: 0.74;
       }
+      /* Disabled fullscreen rotating soft-light conic-gradient (saved ~1 full 2560x1440 blend pass per frame!) */
       #ag-lbg-sheen {
-        position: absolute; inset: -35%; opacity: calc(var(--lbg-iridescence) * 0.28);
-        background: conic-gradient(from 0deg at 50% 50%, rgba(110, 215, 255, 0.24), rgba(195, 115, 255, 0.18), rgba(80, 255, 210, 0.2), rgba(255, 145, 210, 0.16), rgba(110, 215, 255, 0.24));
-        mix-blend-mode: soft-light; animation: agLbgSpin calc(var(--lbg-anim-dur) * 2.2) linear infinite;
-        will-change: transform;
+        display: none !important;
       }
       #ag-lbg-scrim {
         position: absolute; inset: 0;
@@ -2956,7 +3042,7 @@
         background:
           linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(0, 0, 0, 0.10) 100%),
           linear-gradient(135deg, rgba(14, 18, 32, 0.52), rgba(28, 12, 40, 0.48));
-        backdrop-filter: blur(22px) saturate(2.1); -webkit-backdrop-filter: blur(22px) saturate(2.1);
+        backdrop-filter: blur(12px) saturate(1.6); -webkit-backdrop-filter: blur(12px) saturate(1.6);
         box-shadow:
           0 10px 30px rgba(0, 0, 0, 0.44),
           0 0 calc(16px + var(--lbg-bass, 0) * 26px) color-mix(in srgb, var(--hm-c1, #ff2a85) 28%, transparent),
@@ -3025,23 +3111,23 @@
 
       /* Minimalist Borderless Shimmering Liquid Glass 5h / Weekly Strip tucked seamlessly under Gemini Model */
       #ag-lbg-inline-quota {
-        display: inline-flex;
+        display: flex;
         align-items: center;
-        gap: 9px;
-        margin-left: 6px;
-        margin-top: 2px;
+        gap: 8px;
+        margin-left: 8px;
+        margin-top: 1px;
         padding: 0 2px;
         background: transparent !important;
         border: none !important;
         box-shadow: none !important;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        font-size: 11px;
+        font-size: 10.5px;
         font-weight: 700;
         letter-spacing: 0.04em;
         user-select: none;
         cursor: pointer;
         flex-shrink: 0;
-        opacity: 0.88;
+        opacity: 0.90;
         transition: opacity 0.18s ease, transform 0.16s ease;
       }
       #ag-lbg-inline-quota:hover {
@@ -3062,11 +3148,10 @@
         letter-spacing: 0.05em;
       }
       .lbg-iq-val {
-        background-size: 220% auto;
         -webkit-background-clip: text;
         background-clip: text;
         -webkit-text-fill-color: transparent;
-        animation: agLbgShimmer 5.5s ease-in-out infinite;
+        animation: agLbgSoftGlow 3.6s ease-in-out infinite;
         text-shadow: none !important;
       }
       .lbg-iq-val.ok {
@@ -3106,23 +3191,22 @@
       #ag-lbg-fab-whisper {
         position: fixed; z-index: 2147482910; pointer-events: none;
         padding: 6px 11px; border-radius: 12px;
-        background: linear-gradient(135deg, rgba(14, 18, 32, 0.88), rgba(28, 14, 42, 0.88));
+        background: linear-gradient(135deg, rgba(14, 18, 32, 0.90), rgba(28, 14, 42, 0.90));
         border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(255, 255, 255, 0.22));
-        backdrop-filter: blur(14px); color: #f8fbff;
+        color: #f8fbff;
         font-family: "Consolas", -apple-system, sans-serif; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
         box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, transparent);
         opacity: 0; transform: translateY(8px) scale(0.94); transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         white-space: nowrap;
       }
-      #ag-lbg-fab-whisper.show { opacity: 1; transform: translateY(0) scale(1); }
+      #ag-lbg-fab-whisper.show { opacity: 1; transform: translateY(0) scale(1); backdrop-filter: blur(10px); }
 
-      /* Floating Draggable Spotify-Style Glass Mini-Player */
+      /* Floating Draggable Spotify-Style Glass Mini-Player (backdrop-filter ONLY when visible!) */
       #ag-lbg-mini-player {
         position: fixed; left: 268px; bottom: 20px; z-index: 2147482890;
         width: 224px; border-radius: 18px;
         border: 1px solid rgba(255, 255, 255, 0.18);
-        background: linear-gradient(135deg, rgba(13, 17, 30, 0.82), rgba(24, 14, 38, 0.80));
-        backdrop-filter: blur(22px) saturate(1.9); -webkit-backdrop-filter: blur(22px) saturate(1.9);
+        background: linear-gradient(135deg, rgba(13, 17, 30, 0.84), rgba(24, 14, 38, 0.82));
         box-shadow:
           0 12px 34px rgba(0, 0, 0, 0.52),
           0 0 calc(10px + var(--lbg-bass, 0) * 24px) color-mix(in srgb, var(--hm-c1, #ff2a85) 26%, transparent),
@@ -3133,7 +3217,7 @@
         transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
         user-select: none; -webkit-app-region: no-drag; cursor: grab; box-sizing: border-box;
       }
-      #ag-lbg-mini-player.visible { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
+      #ag-lbg-mini-player.visible { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); }
       #ag-lbg-mini-player.dragging { cursor: grabbing; transition: none; }
       #ag-lbg-mini-player:hover, #ag-lbg-mini-player.expanded { width: 320px; padding: 10px 12px; }
       #ag-lbg-mini-player * { box-sizing: border-box; text-shadow: none !important; }
@@ -3176,13 +3260,12 @@
       .lbg-mp-btn:active { transform: scale(0.94); }
       .lbg-mp-btn.on { border-color: var(--hm-c2, #00f5ff); background: color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent); color: #fff; }
 
-      /* Auto-Opening Russian Hotline Miami AI Mission Feed */
+      /* Auto-Opening Russian Hotline Miami AI Mission Feed (backdrop-filter ONLY when open!) */
       #ag-lbg-ai-feed {
         position: fixed; top: 44px; right: 18px; z-index: 2147482860;
         width: 318px; border-radius: 16px;
         border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, rgba(255, 255, 255, 0.18));
-        background: linear-gradient(145deg, rgba(11, 15, 26, 0.84), rgba(22, 12, 34, 0.84));
-        backdrop-filter: blur(22px) saturate(1.8); -webkit-backdrop-filter: blur(22px) saturate(1.8);
+        background: linear-gradient(145deg, rgba(11, 15, 26, 0.86), rgba(22, 12, 34, 0.86));
         box-shadow:
           0 16px 42px rgba(0, 0, 0, 0.56),
           0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 14%, transparent),
@@ -3193,7 +3276,7 @@
         transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
         user-select: none; -webkit-app-region: no-drag; cursor: grab; box-sizing: border-box;
       }
-      #ag-lbg-ai-feed.open { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); }
+      #ag-lbg-ai-feed.open { opacity: 1; pointer-events: auto; transform: translateX(0) scale(1); backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); }
       #ag-lbg-ai-feed.dragging { cursor: grabbing; transition: none; }
       #ag-lbg-ai-feed * { box-sizing: border-box; text-shadow: none !important; }
       .lbg-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 7px; }
@@ -3218,18 +3301,17 @@
       .lbg-ai-log-row { font-size: 10px; color: rgba(203, 213, 225, 0.72); display: flex; justify-content: space-between; gap: 8px; }
       .lbg-ai-log-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-      /* Handcrafted Liquid Glass Miami Studio Drawer */
+      /* Handcrafted Liquid Glass Miami Studio Drawer (backdrop-filter ONLY when open!) */
       #ag-liquid-bg-studio {
         position: fixed; right: 22px; bottom: 72px; z-index: 2147483000;
         width: 392px; max-height: calc(100vh - 96px); overflow-y: auto;
         border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.19);
-        background: linear-gradient(155deg, rgba(12, 15, 25, 0.88), rgba(20, 12, 32, 0.88));
-        backdrop-filter: blur(30px) saturate(1.9); -webkit-backdrop-filter: blur(30px) saturate(1.9);
+        background: linear-gradient(155deg, rgba(12, 15, 25, 0.90), rgba(20, 12, 32, 0.90));
         box-shadow: 0 26px 68px rgba(0, 0, 0, 0.68), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 12%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.24);
         color: #eef2ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
         font-size: 12px !important; padding: 14px; display: none; box-sizing: border-box;
       }
-      #ag-liquid-bg-studio.open { display: block; animation: agLbgDrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+      #ag-liquid-bg-studio.open { display: block; backdrop-filter: blur(18px) saturate(1.7); -webkit-backdrop-filter: blur(18px) saturate(1.7); animation: agLbgDrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
       @keyframes agLbgDrawerIn { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
       #ag-liquid-bg-studio * { box-sizing: border-box; text-shadow: none !important; }
       #ag-liquid-bg-studio::-webkit-scrollbar { width: 5px; }
@@ -3404,7 +3486,7 @@
         border: none; cursor: pointer;
       }
 
-      /* Integrated Usage Hover Popover */
+      /* Integrated Usage Hover Popover (backdrop-filter ONLY when open!) */
       #ag-lbg-usage-popover {
         position: fixed;
         top: 38px;
@@ -3413,9 +3495,7 @@
         width: 392px;
         border-radius: 16px;
         border: 1px solid rgba(110, 220, 255, 0.28);
-        background: linear-gradient(135deg, rgba(13, 18, 32, 0.90), rgba(24, 14, 38, 0.92));
-        backdrop-filter: blur(24px) saturate(1.85);
-        -webkit-backdrop-filter: blur(24px) saturate(1.85);
+        background: linear-gradient(135deg, rgba(13, 18, 32, 0.92), rgba(24, 14, 38, 0.94));
         box-shadow: 0 20px 54px rgba(0, 0, 0, 0.62), 0 0 24px rgba(0, 245, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.22);
         color: #eef2ff;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -3424,7 +3504,7 @@
         display: none;
         box-sizing: border-box;
       }
-      #ag-lbg-usage-popover.open { display: block; }
+      #ag-lbg-usage-popover.open { display: block; backdrop-filter: blur(16px) saturate(1.65); -webkit-backdrop-filter: blur(16px) saturate(1.65); }
       #ag-lbg-usage-popover * { text-shadow: none !important; box-sizing: border-box; }
       .lbg-up-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
       .lbg-up-model { font-size: 12px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3616,7 +3696,11 @@
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
 
-    const chatRoot = document.querySelector('main') || document;
+    const chatRoot =
+      document.querySelector('[data-testid="autoscroll-viewport"]') ||
+      document.querySelector('[data-testid="conversation-view"]') ||
+      document.querySelector('main') ||
+      document;
     const textNodes = chatRoot.querySelectorAll('p, li, blockquote, h1, h2, h3');
     for (const el of textNodes) {
       if (!(el instanceof HTMLElement)) continue;
@@ -3639,108 +3723,56 @@
       }
     }
 
-    // Style code blocks AND their outer card container (walks up past inner wrappers so full card + header get Liquid Glass!)
+    // Tag standalone <pre> blocks only when they don't already contain .md-code-surface (pure CSS styles .md-code-surface natively!)
     const codeBlocks = chatRoot.querySelectorAll('pre');
     for (const pre of codeBlocks) {
       if (!(pre instanceof HTMLElement)) continue;
-      if (pre.closest('#ag-liquid-bg-studio, aside, nav')) continue;
-      const pr = pre.getBoundingClientRect();
-      if (pr.width < 120 || pr.left < 180) continue;
+      if (pre.closest('#ag-liquid-bg-studio, aside, nav, [data-testid="system-message-row"], [data-testid="tool-group-collapsible"]')) continue;
+      if (pre.querySelector('.md-code-surface')) continue;
       if (!pre.hasAttribute('data-ag-lbg-code')) {
-        pre.setAttribute('data-ag-lbg-code', '1');
-      }
-      if (!pre.closest('[data-ag-lbg-code-card="1"]')) {
-        let bestCard = null;
-        let cur = pre.parentElement;
-        for (let d = 0; d < 6 && cur && cur !== chatRoot && cur !== document.body; d++) {
-          if (cur instanceof HTMLElement) {
-            const cr = cur.getBoundingClientRect();
-            const isTightWidth = cr.width >= pr.width - 2 && cr.width <= pr.width + 80;
-            const isTightHeight = cr.height >= pr.height && cr.height <= pr.height + 92;
-            if (isTightWidth && isTightHeight && cur.querySelectorAll('pre').length === 1) {
-              const cs = window.getComputedStyle(cur);
-              const rad = parseFloat(cs.borderTopLeftRadius || '0');
-              const bw = parseFloat(cs.borderTopWidth || '0');
-              const bg = parseRgba(cs.backgroundColor);
-              if (rad >= 6 || bw >= 1 || (bg && bg.a >= 0.45)) {
-                bestCard = cur;
-              }
-            }
-          }
-          cur = cur.parentElement;
-        }
-        if (bestCard) {
-          bestCard.setAttribute('data-ag-lbg-code-card', '1');
+        const pr = pre.getBoundingClientRect();
+        if (pr.width >= 120 && pr.left >= 180) {
+          pre.setAttribute('data-ag-lbg-code', '1');
         }
       }
     }
 
-    // Style wide collapsible/thinking/status bars + "N files changed +X -Y | Review" cards
-    const chatBars = chatRoot.querySelectorAll('button, [role="button"], summary, div');
-    const workedBarsFound = new Set();
-    let latestWorkedText = '';
-    for (const el of chatBars) {
-      if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, [data-ag-lbg-code-card], .ag-lbg-composer-card')) continue;
-      if (el.children.length > 8) continue;
-      const rect = el.getBoundingClientRect();
-      if (rect.left < 180 || rect.width < 120 || rect.height < 18 || rect.height > 84) continue;
-      const txt = (el.textContent || '').trim();
-      if (!txt || txt.length > 140) continue;
-
-      if (/\d+\s+files?\s+changed/i.test(txt)) {
-        // Walk up to the outermost bordered card wrapping BOTH "N files changed +X -Y" and the "Review" button
-        let card = el;
-        let cur = el;
-        for (let d = 0; d < 6 && cur && cur !== chatRoot && cur !== document.body; d++) {
-          if (cur instanceof HTMLElement) {
-            const cr = cur.getBoundingClientRect();
-            const ct = (cur.textContent || '').trim();
-            if (cr.height >= 28 && cr.height <= 88 && cr.width >= 240 && cr.left >= 180 && ct.length <= 160 && /\d+\s+files?\s+changed/i.test(ct)) {
-              const cs = window.getComputedStyle(cur);
-              const rad = parseFloat(cs.borderTopLeftRadius || '0');
-              const bw = parseFloat(cs.borderTopWidth || '0');
-              const bg = parseRgba(cs.backgroundColor);
-              if (rad >= 6 || bw >= 1 || (bg && bg.a >= 0.4)) {
-                card = cur;
-              }
-            }
-          }
-          cur = cur.parentElement;
-        }
-        if (!card.hasAttribute('data-ag-lbg-diff-card')) {
-          card.setAttribute('data-ag-lbg-diff-card', '1');
-        }
-        continue;
+    // Strip any stale oversized chat-bar wrappers (prevents giant box around an entire agent-response turn!)
+    chatRoot.querySelectorAll('[data-ag-lbg-chat-bar="1"]').forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      const r = el.getBoundingClientRect();
+      if (
+        r.height > 60 ||
+        el.hasAttribute('data-step-list') ||
+        el.getAttribute('data-testid') === 'agent-response' ||
+        el.closest('[data-testid="system-message-row"], [data-testid="tool-group-collapsible"], [data-testid="worked-for-collapsible"], [data-testid="changed-files-card"]')
+      ) {
+        el.removeAttribute('data-ag-lbg-chat-bar');
       }
+    });
 
-      if (/^worked for\s+\d+/i.test(txt)) {
-        let bar = el;
-        const p = el.parentElement;
-        if (p instanceof HTMLElement && !p.closest('#ag-liquid-bg-studio, pre, .ag-lbg-composer-card')) {
-          const pr = p.getBoundingClientRect();
-          if (pr.height >= 18 && pr.height <= 58 && pr.width >= rect.width && pr.left >= 200 && p.children.length <= 4) {
-            bar = p;
-          }
+    // Count "Worked for ..." reliably via native data-testid (fallback to compact buttons) for STAGE CLEAR banner
+    const nativeWorked = chatRoot.querySelectorAll('[data-testid="worked-for-collapsible"]');
+    let curWorkedCount = nativeWorked.length;
+    let latestWorkedText = '';
+    if (curWorkedCount > 0) {
+      const lastW = nativeWorked[curWorkedCount - 1];
+      latestWorkedText = ((lastW && lastW.textContent) || '').trim().split('\n')[0].slice(0, 32);
+    } else {
+      const workedFallback = chatRoot.querySelectorAll('button, [role="button"]');
+      for (const el of workedFallback) {
+        if (!(el instanceof HTMLElement)) continue;
+        if (el.closest('#ag-liquid-bg-studio, aside, nav, header, pre, .ag-lbg-composer-card')) continue;
+        const txt = (el.textContent || '').trim();
+        if (/^worked for\s+\d+/i.test(txt) && txt.length <= 64) {
+          curWorkedCount++;
+          latestWorkedText = txt.split('\n')[0].slice(0, 32);
+          if (!el.hasAttribute('data-ag-lbg-chat-bar')) el.setAttribute('data-ag-lbg-chat-bar', '1');
         }
-        workedBarsFound.add(bar);
-        latestWorkedText = txt.split('\n')[0].slice(0, 32);
-        if (!bar.hasAttribute('data-ag-lbg-chat-bar')) bar.setAttribute('data-ag-lbg-chat-bar', '1');
-      } else if (!el.hasAttribute('data-ag-lbg-chat-bar') && /^(thought for|thinking|running|ran )/i.test(txt)) {
-        let bar = el;
-        const p = el.parentElement;
-        if (p instanceof HTMLElement && !p.closest('#ag-liquid-bg-studio, pre, .ag-lbg-composer-card')) {
-          const pr = p.getBoundingClientRect();
-          if (pr.height >= 20 && pr.height <= 58 && pr.width >= rect.width && pr.left >= 200 && p.children.length <= 4) {
-            bar = p;
-          }
-        }
-        bar.setAttribute('data-ag-lbg-chat-bar', '1');
       }
     }
 
     // Reliably trigger STAGE CLEAR when a new "Worked for ..." finishes (works even on React in-place text updates!)
-    const curWorkedCount = workedBarsFound.size;
     const nowTs = Date.now();
     if (hmKnownWorkedCount < 0 || nowTs - hmBootTs < 3500 || nowTs - hmLastVhsTs < 2500) {
       hmKnownWorkedCount = curWorkedCount;
@@ -3751,34 +3783,36 @@
       hmKnownWorkedCount = curWorkedCount;
     }
 
-    // Style right-aligned user message bubbles in chat as frosted Liquid Glass (cached with WeakSet to prevent lag)
-    const vw = window.innerWidth || 1280;
-    const bubbleCandidates = chatRoot.querySelectorAll('div');
-    for (const el of bubbleCandidates) {
-      if (!(el instanceof HTMLElement)) continue;
-      if (checkedBubbleNodes.has(el)) continue;
-      if (el.hasAttribute('data-ag-lbg-user-bubble') || el.hasAttribute('data-ag-lbg-chat-bar')) {
+    // Fallback user message bubble detection ONLY if native [data-testid="user-message-bubble"] is absent
+    if (!chatRoot.querySelector('[data-testid="user-message-bubble"]')) {
+      const vw = window.innerWidth || 1280;
+      const bubbleCandidates = chatRoot.querySelectorAll('div');
+      for (const el of bubbleCandidates) {
+        if (!(el instanceof HTMLElement)) continue;
+        if (checkedBubbleNodes.has(el)) continue;
+        if (el.hasAttribute('data-ag-lbg-user-bubble') || el.hasAttribute('data-ag-lbg-chat-bar')) {
+          checkedBubbleNodes.add(el);
+          continue;
+        }
+        if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) {
+          checkedBubbleNodes.add(el);
+          continue;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
         checkedBubbleNodes.add(el);
-        continue;
+        if (rect.left < vw * 0.32 || rect.right < vw * 0.65) continue;
+        if (rect.width < 60 || rect.width > vw * 0.65 || rect.height < 28 || rect.height > 420) continue;
+        const cs = window.getComputedStyle(el);
+        const rad = parseFloat(cs.borderTopLeftRadius || '0');
+        if (rad < 14) continue;
+        const parsed = parseRgba(cs.backgroundColor);
+        if (!parsed || parsed.a < 0.25) continue;
+        const lum = parsed.r * 0.299 + parsed.g * 0.587 + parsed.b * 0.114;
+        if (lum > 110) continue;
+        if (el.parentElement && el.parentElement.closest('[data-ag-lbg-user-bubble]')) continue;
+        el.setAttribute('data-ag-lbg-user-bubble', '1');
       }
-      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) {
-        checkedBubbleNodes.add(el);
-        continue;
-      }
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) continue;
-      checkedBubbleNodes.add(el);
-      if (rect.left < vw * 0.32 || rect.right < vw * 0.65) continue;
-      if (rect.width < 60 || rect.width > vw * 0.65 || rect.height < 28 || rect.height > 420) continue;
-      const cs = window.getComputedStyle(el);
-      const rad = parseFloat(cs.borderTopLeftRadius || '0');
-      if (rad < 14) continue;
-      const parsed = parseRgba(cs.backgroundColor);
-      if (!parsed || parsed.a < 0.25) continue;
-      const lum = parsed.r * 0.299 + parsed.g * 0.587 + parsed.b * 0.114;
-      if (lum > 110) continue;
-      if (el.parentElement && el.parentElement.closest('[data-ag-lbg-user-bubble]')) continue;
-      el.setAttribute('data-ag-lbg-user-bubble', '1');
     }
   }
 
@@ -4078,15 +4112,17 @@
     if (!card) return;
 
     // Locate the model selector button ("Gemini Neon High v" / "Claude ..." / "No Model Selected") inside the composer footer
-    let modelBtn = null;
-    const btns = card.querySelectorAll('button, [role="button"]');
-    for (const b of btns) {
-      if (!(b instanceof HTMLElement)) continue;
-      if (b.id === 'ag-lbg-inline-quota') continue;
-      const t = (b.textContent || '').trim();
-      if (/(gemini|claude|orchestrator|gpt|o3|o4|no model)/i.test(t) && t.length <= 54) {
-        modelBtn = b;
-        break;
+    let modelBtn = card.querySelector('[data-testid="model-selector-trigger"]');
+    if (!modelBtn) {
+      const btns = card.querySelectorAll('button, [role="button"]');
+      for (const b of btns) {
+        if (!(b instanceof HTMLElement)) continue;
+        if (b.id === 'ag-lbg-inline-quota') continue;
+        const t = (b.textContent || '').trim();
+        if (/(gemini|claude|orchestrator|gpt|o3|o4|no model)/i.test(t) && t.length <= 54) {
+          modelBtn = b;
+          break;
+        }
       }
     }
     if (!modelBtn || !modelBtn.parentElement) return;
@@ -4238,6 +4274,15 @@
       const spread = Math.max(parsed.r, parsed.g, parsed.b) - Math.min(parsed.r, parsed.g, parsed.b);
       if (spread > 38 && rect.width < vw * 0.4) continue;
 
+      if (el.classList.contains('md-code-surface') || el.classList.contains('files-changed-header') || el.classList.contains('surface-composer-card') || el.id === 'antigravity.agentSidePanelInputBox') {
+        checkedSurfaceNodes.add(el);
+        continue;
+      }
+      if (el.closest('[data-testid="system-message-row"], [data-testid="tool-group-collapsible"], [data-testid="changed-files-card"], [data-testid="step-plan"], .md-code-surface')) {
+        checkedSurfaceNodes.add(el);
+        continue;
+      }
+
       const isInLeftSidebar = rect.left < 320 && rect.right <= 440;
       const isStickyHeader = cs.position === 'sticky' || (isInLeftSidebar && rect.height >= 18 && rect.height <= 46);
       const isTopTitleBar = rect.top <= 4 && rect.height <= 50;
@@ -4249,7 +4294,8 @@
 
       if (isFullRoot || isLargeCanvas || isStickyHeader || isTopTitleBar) {
         el.setAttribute('data-ag-lbg-surface', 'clear');
-      } else if (isSidebar || (rect.width >= 160 && rect.height >= 80)) {
+      } else if (isSidebar) {
+        // ONLY the compact left sidebar receives backdrop-filter (keeps active blur passes minimal -> 144Hz!)
         el.setAttribute('data-ag-lbg-surface', 'panel');
       } else if (isInLeftSidebar && rect.width >= 120) {
         el.setAttribute('data-ag-lbg-surface', 'clear');

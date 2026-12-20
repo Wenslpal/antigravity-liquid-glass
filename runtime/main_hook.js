@@ -255,6 +255,7 @@
     let cachedUsagePayload = null;
     let lastUsageFetchMs = 0;
     let cachedLsData = null;
+    let cachedLsHub = null;
     let lastLsFetchMs = 0;
 
     function httpPostJsonLocal(port, reqPath, bodyObj, headers = {}, timeoutMs = 2200) {
@@ -327,7 +328,16 @@
     async function fetchNativeLsQuotas() {
       const now = Date.now();
       if (cachedLsData && now - lastLsFetchMs < 9000) return cachedLsData;
-      const hubs = discoverNativeLsHubs();
+      const discovered = discoverNativeLsHubs();
+      const hubs = [];
+      if (cachedLsHub && cachedLsHub.port) {
+        hubs.push(cachedLsHub);
+        for (const h of discovered) {
+          if (h.port !== cachedLsHub.port) hubs.push(h);
+        }
+      } else {
+        hubs.push(...discovered);
+      }
       for (const hub of hubs) {
         const hdr = hub.csrf ? { 'X-Codeium-Csrf-Token': hub.csrf } : {};
         const statusRes = await httpPostJsonLocal(
@@ -335,15 +345,19 @@
           '/exa.language_server_pb.LanguageServerService/GetUserStatus',
           {},
           hdr,
-          1800
+          900
         );
-        if (!statusRes || !statusRes.userStatus) continue;
+        if (!statusRes || !statusRes.userStatus) {
+          if (cachedLsHub && cachedLsHub.port === hub.port) cachedLsHub = null;
+          continue;
+        }
+        cachedLsHub = hub;
         const quotaRes = await httpPostJsonLocal(
           hub.port,
           '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary',
           {},
           hdr,
-          1800
+          900
         );
         const us = statusRes.userStatus || {};
         const groups = (quotaRes && quotaRes.response && Array.isArray(quotaRes.response.groups))
