@@ -1,7 +1,10 @@
+/* __LOCAL_HM_ASSETS_START__ */
+  const LOCAL_HM_ASSETS = null;
+  /* __LOCAL_HM_ASSETS_END__ */
 (() => {
   if (window.__agLiquidBgClientActive) return;
   window.__agLiquidBgClientActive = true;
-  window.__AG_LIQUID_BG_VER__ = '2.3.0';
+  window.__AG_LIQUID_BG_VER__ = '2.9.1';
 
   const api = window.__agLiquidBg;
   if (!api) return;
@@ -28,6 +31,18 @@
       ],
       palette: [[255, 42, 133], [0, 238, 255], [255, 196, 36], [175, 65, 255]],
       accent: '#ff2a85',
+    },
+    'hawaii-85': {
+      label: "Hawaii '85",
+      base: 'radial-gradient(120% 115% at 50% 48%, #221229 0%, #0d1d22 56%, #070c12 100%)',
+      orbs: [
+        'radial-gradient(circle at 50% 50%, rgba(255, 122, 48, 0.72) 0%, rgba(255, 42, 133, 0.24) 36%, rgba(255, 42, 133, 0) 68%)',
+        'radial-gradient(circle at 50% 50%, rgba(0, 238, 186, 0.68) 0%, rgba(20, 180, 255, 0.22) 38%, rgba(0, 238, 186, 0) 68%)',
+        'radial-gradient(circle at 50% 50%, rgba(255, 206, 56, 0.56) 0%, rgba(255, 80, 145, 0.22) 40%, rgba(255, 206, 56, 0) 66%)',
+      ],
+      palette: [[255, 118, 52], [0, 236, 186], [255, 42, 133], [255, 206, 62]],
+      accent: '#ff8a3d',
+      hawaiiEdges: true,
     },
     'obsidian-prism': {
       label: 'Obsidian Prism',
@@ -967,8 +982,8 @@
       });
     }
 
-    if (fluidPuffs.length > 24) {
-      fluidPuffs.splice(0, fluidPuffs.length - 24);
+    if (fluidPuffs.length > 36) {
+      fluidPuffs.splice(0, fluidPuffs.length - 36);
     }
   }
 
@@ -977,23 +992,21 @@
     if (!fluidCtx || !fluidCanvas) return;
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled || (cfg.trailMode || 'fluid') === 'off') {
-      if (fluidPuffs.length > 0) {
-        fluidPuffs.length = 0;
-      }
+      if (fluidPuffs.length > 0) fluidPuffs.length = 0;
       fluidCtx.clearRect(0, 0, fluidCanvas.width, fluidCanvas.height);
       return;
     }
 
     fluidPhase += 0.018 * Number(cfg.animSpeed ?? 1.0);
-    const decay = Math.max(0.02, Math.min(0.14, Number(cfg.trailDecay ?? 0.048)));
-
-    fluidCtx.globalCompositeOperation = 'destination-out';
-    fluidCtx.fillStyle = `rgba(0, 0, 0, ${decay.toFixed(3)})`;
-    fluidCtx.fillRect(0, 0, fluidCanvas.width, fluidCanvas.height);
+    const baseDecay = Math.max(0.018, Math.min(0.12, Number(cfg.trailDecay ?? 0.044)));
 
     if (fluidPuffs.length === 0) {
       fluidIdleFrames++;
-      if (fluidIdleFrames > 35) {
+      const idleDecay = Math.min(0.16, baseDecay + (fluidIdleFrames > 28 ? (fluidIdleFrames - 28) * 0.0016 : 0));
+      fluidCtx.globalCompositeOperation = 'destination-out';
+      fluidCtx.fillStyle = `rgba(0, 0, 0, ${idleDecay.toFixed(3)})`;
+      fluidCtx.fillRect(0, 0, fluidCanvas.width, fluidCanvas.height);
+      if (fluidIdleFrames > 150) {
         fluidCtx.clearRect(0, 0, fluidCanvas.width, fluidCanvas.height);
         return;
       }
@@ -1002,7 +1015,10 @@
     }
     fluidIdleFrames = 0;
 
-    // Use source-over instead of additive 'lighter' so neon colors NEVER blow out to blinding white!
+    fluidCtx.globalCompositeOperation = 'destination-out';
+    fluidCtx.fillStyle = `rgba(0, 0, 0, ${baseDecay.toFixed(3)})`;
+    fluidCtx.fillRect(0, 0, fluidCanvas.width, fluidCanvas.height);
+
     fluidCtx.globalCompositeOperation = 'source-over';
     for (let i = fluidPuffs.length - 1; i >= 0; i--) {
       const p = fluidPuffs[i];
@@ -1017,13 +1033,13 @@
         p.vy += Math.sin(p.angle + curl) * 0.07;
         p.angle += p.spin || 0.02;
         p.r += p.grow || 0.55;
-        p.alpha *= (1 - decay * 1.15);
+        p.alpha *= (1 - baseDecay * 1.12);
       } else {
         p.r += (p.maxR - p.r) * 0.065;
-        p.alpha *= (1 - decay * 1.2);
+        p.alpha *= (1 - baseDecay * 1.15);
       }
 
-      if (p.alpha < 0.01) {
+      if (p.alpha < 0.005) {
         fluidPuffs.splice(i, 1);
         continue;
       }
@@ -1087,19 +1103,25 @@
   }
 
   function attachComposerFlow(el, typingBoost = false) {
-    const composer = findOuterComposerCard(el);
+    let composer = (activeComposerEl && activeComposerEl.isConnected && el && activeComposerEl.contains(el))
+      ? activeComposerEl
+      : findOuterComposerCard(el);
     if (!composer) return;
     if (activeComposerEl && activeComposerEl !== composer) {
       activeComposerEl.classList.remove('ag-lbg-composer-card', 'ag-lbg-composer-focused', 'ag-lbg-composer-typing');
     }
     activeComposerEl = composer;
-    composer.classList.add('ag-lbg-composer-card', 'ag-lbg-composer-focused');
+    if (!composer.classList.contains('ag-lbg-composer-card')) {
+      composer.classList.add('ag-lbg-composer-card', 'ag-lbg-composer-focused');
+    }
     if (typingBoost) {
-      composer.classList.add('ag-lbg-composer-typing');
+      if (!composer.classList.contains('ag-lbg-composer-typing')) {
+        composer.classList.add('ag-lbg-composer-typing');
+      }
       clearTimeout(typingCoolTimer);
       typingCoolTimer = setTimeout(() => {
         if (activeComposerEl) activeComposerEl.classList.remove('ag-lbg-composer-typing');
-      }, 1800);
+      }, 1600);
     }
   }
 
@@ -1119,7 +1141,9 @@
     const accent = (maskDef && maskDef.sparkA) || (isHotline ? '#ff2a85' : (preset.accent || '#68d4ff'));
     const accent2 = (maskDef && maskDef.sparkB) || (isHotline ? '#00f5ff' : '#ffffff');
 
-    for (let i = 0; i < count; i++) {
+    if (fxLayer.childElementCount > 14) return;
+    const cappedCount = Math.min(count, 16 - fxLayer.childElementCount);
+    for (let i = 0; i < cappedCount; i++) {
       const p = document.createElement('span');
       p.className = 'ag-lbg-spark';
       const angle = -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI * 1.4;
@@ -1143,7 +1167,30 @@
     addFluidSplash(pos.x, pos.y, (Math.random() - 0.5) * 14, -10, big ? 1.35 : 0.6);
   }
 
-  // --- Hotline Miami v5 Interactive FX Engines ---
+  // --- Hotline Miami v5 Interactive FX Engines (zero root style-recalc!) ---
+  function setHotBgVar(name, val) {
+    const bgRoot = document.getElementById(ROOT_ID);
+    if (bgRoot) bgRoot.style.setProperty(name, val);
+  }
+
+  function setHotBassVars(bassVal, beatVal) {
+    const bStr = typeof bassVal === 'number' ? bassVal.toFixed(3) : String(bassVal);
+    const bgRoot = document.getElementById(ROOT_ID);
+    if (bgRoot) bgRoot.style.setProperty('--lbg-bass', bStr);
+    const fab = document.getElementById(FAB_ID);
+    if (fab) fab.style.setProperty('--lbg-bass', bStr);
+    const mp = document.getElementById(MINI_PLAYER_ID);
+    if (mp && mp.classList.contains('visible')) mp.style.setProperty('--lbg-bass', bStr);
+    if (beatVal !== undefined) {
+      const btStr = typeof beatVal === 'number' ? beatVal.toFixed(3) : String(beatVal);
+      const sp = document.getElementById('ag-lbg-scroll-progress');
+      if (sp) sp.style.setProperty('--lbg-beat', btStr);
+      if (activeComposerEl && activeComposerEl.isConnected) {
+        activeComposerEl.style.setProperty('--lbg-beat', btStr);
+      }
+    }
+  }
+
   function triggerScreenShake(power = 0.6) {
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled || cfg.hmShake === false) return;
@@ -1152,12 +1199,16 @@
     const finalPower = power * mult;
     if (finalPower <= 0.05) return;
 
-    const px = Math.min(2.6, Math.max(0.8, finalPower * 2.2));
-    document.documentElement.style.setProperty('--lbg-shake-px', `${px.toFixed(1)}px`);
-    document.documentElement.classList.remove('ag-lbg-shaking');
-    void document.documentElement.offsetWidth;
-    document.documentElement.classList.add('ag-lbg-shaking');
-    setTimeout(() => document.documentElement.classList.remove('ag-lbg-shaking'), 190);
+    // Shake only the backdrop root (GPU composite layer) — never reflow <html> or re-blur 30 glass layers!
+    const bgRoot = document.getElementById(ROOT_ID);
+    if (!bgRoot) return;
+    const px = Math.min(3.2, Math.max(1.0, finalPower * 2.6));
+    bgRoot.style.setProperty('--lbg-shake-px', `${px.toFixed(1)}px`);
+    bgRoot.classList.remove('ag-lbg-shaking');
+    requestAnimationFrame(() => {
+      bgRoot.classList.add('ag-lbg-shaking');
+      setTimeout(() => bgRoot.classList.remove('ag-lbg-shaking'), 190);
+    });
   }
 
   function boostBpmPulse(amount = 0.22) {
@@ -1166,14 +1217,19 @@
     bpmEnergy = Math.min(1, bpmEnergy + amount);
     if (!bpmRaf) {
       const tick = () => {
-        bpmEnergy *= 0.945;
-        if (bpmEnergy < 0.01) {
+        bpmEnergy *= 0.92;
+        if (bpmEnergy < 0.015) {
           bpmEnergy = 0;
-          document.documentElement.style.setProperty('--lbg-bpm-boost', '0');
+          setHotBgVar('--lbg-bpm-boost', '0');
+          const fab = document.getElementById(FAB_ID);
+          if (fab) fab.style.setProperty('--lbg-bpm-boost', '0');
           bpmRaf = 0;
           return;
         }
-        document.documentElement.style.setProperty('--lbg-bpm-boost', bpmEnergy.toFixed(3));
+        const v = bpmEnergy.toFixed(3);
+        setHotBgVar('--lbg-bpm-boost', v);
+        const fab = document.getElementById(FAB_ID);
+        if (fab) fab.style.setProperty('--lbg-bpm-boost', v);
         bpmRaf = requestAnimationFrame(tick);
       };
       bpmRaf = requestAnimationFrame(tick);
@@ -1192,42 +1248,79 @@
 
     const fab = document.getElementById(FAB_ID);
     if (fab) {
-      fab.classList.toggle('compact', !showName);
-      const avatarHtml = maskSrc
-        ? `<img src="${maskSrc}" alt="${maskKey}" class="hm-fab-mask" />`
-        : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>`;
-      const subText = isFocus ? 'FOCUS' : (ostPlaying ? 'OST LIVE' : (isBusy ? 'AI ACTIVE' : (maskDef ? maskDef.label : 'MIAMI')));
+      fab.classList.toggle('compact', !showName || Boolean(cfg && cfg.fabCompact));
+      const subText = isFocus ? 'FOCUS' : (maskDef ? maskDef.label : 'MIAMI');
       const dotCls = isFocus ? 'focus' : (isBusy ? 'busy' : '');
-      fab.innerHTML = `
-        <span class="hm-fab-avatar">${avatarHtml}<span class="hm-fab-dot ${dotCls}"></span></span>
-        <span class="hm-fab-meta">
-          <span class="hm-fab-user">${escHtml(accName)}</span>
-          <span class="hm-fab-sub">${escHtml(subText)}</span>
-        </span>
-        <span class="hm-fab-quick">
-          <button class="hm-fab-qbtn ${ostPlaying ? 'on' : ''}" data-qact="ost" title="OST Play/Pause">
-            ${ostPlaying
-              ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>'
-              : '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>'}
-          </button>
-          <button class="hm-fab-qbtn ${isFocus ? 'on' : ''}" data-qact="focus" title="Focus Mode (Ctrl+Shift+H)">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/></svg>
-          </button>
-          <button class="hm-fab-qbtn" data-qact="chaos" title="Random Miami Vibe">
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          </button>
-        </span>
-      `;
-      fab.querySelectorAll('[data-qact]').forEach((btn) => {
-        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const act = btn.getAttribute('data-qact');
-          if (act === 'ost') ostTogglePlay();
-          else if (act === 'focus') toggleFocusMode();
-          else if (act === 'chaos') triggerChaosEvent(true);
+
+      // Build DOM ONCE so .hm-fab-mask CSS animation NEVER resets/stutters on telemetry polls (locked 144Hz!)
+      if (!fab.dataset.built) {
+        fab.dataset.built = '1';
+        fab.innerHTML = `
+          <span class="hm-fab-sheen"></span>
+          <span class="hm-fab-avatar">
+            <span class="hm-fab-ring"></span>
+            <img alt="" class="hm-fab-mask" />
+            <span class="hm-fab-dot"></span>
+          </span>
+          <span class="hm-fab-meta">
+            <span class="hm-fab-user"></span>
+            <span class="hm-fab-sub"></span>
+          </span>
+          <span class="hm-fab-quick">
+            <button class="hm-fab-qbtn" data-qact="ost" title="OST Play/Pause"></button>
+            <button class="hm-fab-qbtn" data-qact="focus" title="Focus Mode (Ctrl+Shift+H)">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/></svg>
+            </button>
+            <button class="hm-fab-qbtn" data-qact="chaos" title="Random Miami Vibe">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </button>
+          </span>
+        `;
+        fab.querySelectorAll('[data-qact]').forEach((btn) => {
+          btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const act = btn.getAttribute('data-qact');
+            if (act === 'ost') ostTogglePlay();
+            else if (act === 'focus') toggleFocusMode();
+            else if (act === 'chaos') triggerChaosEvent(true);
+          });
         });
-      });
+      }
+
+      const imgEl = fab.querySelector('.hm-fab-mask');
+      if (imgEl instanceof HTMLImageElement) {
+        if (maskSrc) {
+          if (imgEl.getAttribute('data-mask-key') !== maskKey) {
+            imgEl.src = maskSrc;
+            imgEl.alt = maskKey;
+            imgEl.setAttribute('data-mask-key', maskKey);
+          }
+          imgEl.style.display = '';
+        } else {
+          imgEl.style.display = 'none';
+        }
+      }
+      const dotEl = fab.querySelector('.hm-fab-dot');
+      if (dotEl) dotEl.className = `hm-fab-dot ${dotCls}`;
+      const userEl = fab.querySelector('.hm-fab-user');
+      if (userEl && userEl.textContent !== accName) userEl.textContent = accName;
+      const subEl = fab.querySelector('.hm-fab-sub');
+      if (subEl && subEl.textContent !== subText) subEl.textContent = subText;
+
+      const ostBtn = fab.querySelector('[data-qact="ost"]');
+      if (ostBtn) {
+        ostBtn.classList.toggle('on', ostPlaying);
+        const wantState = ostPlaying ? 'pause' : 'play';
+        if (ostBtn.getAttribute('data-icon-state') !== wantState) {
+          ostBtn.setAttribute('data-icon-state', wantState);
+          ostBtn.innerHTML = ostPlaying
+            ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>'
+            : '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>';
+        }
+      }
+      const focusBtn = fab.querySelector('[data-qact="focus"]');
+      if (focusBtn) focusBtn.classList.toggle('on', isFocus);
     }
 
     const hudMask = document.getElementById('ag-hm-hud-mask');
@@ -1276,11 +1369,10 @@
       const st = document.createElement('div');
       st.id = 'ag-lbg-hm-stage';
       st.innerHTML = `
-        <div class="hm-stage-row">
-          <div class="hm-stage-main">STAGE CLEAR</div>
-          ${goSrc ? `<img src="${goSrc}" class="hm-go-arrow" alt="GO!" />` : ''}
-        </div>
-        <div class="hm-stage-sub" id="ag-hm-stage-sub">RANK S &bull; FLOOR CLEARED</div>
+        <span class="hm-stage-dot"></span>
+        <span class="hm-stage-main">STAGE CLEAR</span>
+        ${goSrc ? `<img src="${goSrc}" class="hm-go-arrow" alt="GO!" />` : ''}
+        <span class="hm-stage-sub" id="ag-hm-stage-sub">A+ &bull; CLEARED</span>
       `;
       document.body.appendChild(st);
     }
@@ -1402,7 +1494,8 @@
 
     const ranks = ['S', 'A+', 'A+', 'S'];
     const rank = ranks[Math.floor(Math.random() * ranks.length)];
-    sub.textContent = detail ? `RANK ${rank} \u2022 ${detail.toUpperCase()}` : `RANK ${rank} \u2022 FLOOR CLEARED`;
+    const shortDetail = detail ? detail.replace(/^worked for\s+/i, '').toUpperCase() : 'CLEARED';
+    sub.textContent = `${rank} \u2022 ${shortDetail}`;
 
     playKeySound('stageclear');
     st.classList.remove('active');
@@ -1454,6 +1547,7 @@
   let ostTrackIdx = 0;
   let ostPlaying = false;
   let ostMuffled = false;
+  let ostBlurMuffled = false;
   let ostSourceNode = null;
   let ostFilterNode = null;
   let ostGainNode = null;
@@ -1518,11 +1612,13 @@
     const step = () => {
       ostVisRaf = 0;
       const cfg = currentState && currentState.config;
+      const edgeEl = document.getElementById('ag-lbg-audio-edge');
       if (!ostPlaying || !ostAnalyser || document.hidden || !cfg || !cfg.enabled) {
-        document.documentElement.style.setProperty('--lbg-bass', '0');
+        setHotBassVars(0, 0);
         document.documentElement.style.setProperty('--lbg-mid', '0');
         document.documentElement.style.setProperty('--lbg-high', '0');
         document.documentElement.style.setProperty('--lbg-music-hue', '0deg');
+        if (edgeEl) edgeEl.classList.remove('active');
         return;
       }
       ostAnalyser.getByteFrequencyData(ostFreqData);
@@ -1537,7 +1633,10 @@
       const high = Math.min(1, highSum / (18 * 165));
 
       if (cfg.audioReactive !== false) {
-        document.documentElement.style.setProperty('--lbg-bass', bass.toFixed(3));
+        const bassNorm = (cfg.beatPulseEnabled !== false && !cfg.focusMode)
+        ? Math.min(1, Math.max(0, (bass - 0.12) * 1.45))
+        : 0;
+      setHotBassVars(bass, bassNorm);
         document.documentElement.style.setProperty('--lbg-mid', mid.toFixed(3));
         document.documentElement.style.setProperty('--lbg-high', high.toFixed(3));
         const hue = ((mid - high) * 28).toFixed(1);
@@ -1553,7 +1652,7 @@
         }
       }
 
-      // Live 12-bar spectrum inside floating Spotify mini-player
+      // Live 12-bar spectrum inside floating mini-player + 24-band bottom audio-reactive edge horizon
       const mp = document.getElementById(MINI_PLAYER_ID);
       if (mp && mp.classList.contains('visible')) {
         const bars = mp.querySelectorAll('.lbg-eq-bar');
@@ -1562,20 +1661,93 @@
           const val = (ostFreqData[bin] || 0) / 255;
           bar.style.transform = `scaleY(${Math.max(0.14, val).toFixed(2)})`;
         });
-        const fill = mp.querySelector('#lbg-mp-fill');
-        const curEl = mp.querySelector('#lbg-mp-cur');
-        const durEl = mp.querySelector('#lbg-mp-dur');
-        if (ostAudioEl && ostAudioEl.duration > 0) {
-          const pct = (ostAudioEl.currentTime / ostAudioEl.duration) * 100;
-          if (fill) fill.style.width = `${Math.min(100, pct).toFixed(1)}%`;
-          if (curEl) curEl.textContent = fmtClock(ostAudioEl.currentTime);
-          if (durEl) durEl.textContent = fmtClock(ostAudioEl.duration);
+      }
+      if (edgeEl) {
+        const showEdge = cfg.audioReactive !== false && !cfg.focusMode;
+        edgeEl.classList.toggle('active', showEdge);
+        if (showEdge) {
+          const eBars = edgeEl.children;
+          const half = Math.ceil(eBars.length / 2);
+          for (let i = 0; i < eBars.length; i++) {
+            const distFromCenter = Math.abs(i - half + 0.5);
+            const bin = Math.min(ostFreqData.length - 1, Math.floor(distFromCenter * 2.1));
+            const val = (ostFreqData[bin] || 0) / 255;
+            eBars[i].style.transform = `scaleY(${Math.max(0.08, Math.pow(val, 1.15)).toFixed(2)})`;
+          }
         }
       }
+      syncOstSeekBars();
 
       ostVisRaf = requestAnimationFrame(step);
     };
     ostVisRaf = requestAnimationFrame(step);
+  }
+
+  let ostScrubbing = false;
+
+  function syncOstSeekBars(forcePct = null) {
+    if (ostScrubbing && forcePct == null) return;
+    const dur = ostAudioEl && Number.isFinite(ostAudioEl.duration) && ostAudioEl.duration > 0 ? ostAudioEl.duration : 0;
+    const cur = ostAudioEl && Number.isFinite(ostAudioEl.currentTime) ? ostAudioEl.currentTime : 0;
+    const pct = forcePct != null ? Math.max(0, Math.min(100, forcePct)) : (dur > 0 ? Math.min(100, (cur / dur) * 100) : 0);
+    const curStr = fmtClock(forcePct != null && dur > 0 ? (pct / 100) * dur : cur);
+    const durStr = fmtClock(dur);
+
+    const pairs = [
+      ['#lbg-mp-fill', '#lbg-mp-thumb', '#lbg-mp-cur', '#lbg-mp-dur'],
+      ['#lbg-ost-fill', '#lbg-ost-thumb', '#lbg-ost-cur', '#lbg-ost-dur'],
+    ];
+    for (const [fSel, tSel, cSel, dSel] of pairs) {
+      const f = document.querySelector(fSel);
+      const t = document.querySelector(tSel);
+      const c = document.querySelector(cSel);
+      const d = document.querySelector(dSel);
+      if (f) f.style.width = `${pct.toFixed(2)}%`;
+      if (t) t.style.left = `${pct.toFixed(2)}%`;
+      if (c) c.textContent = curStr;
+      if (d) d.textContent = durStr;
+    }
+  }
+
+  function bindHotlineSeek(trackEl) {
+    if (!trackEl) return;
+    const ratioFromEv = (ev) => {
+      const r = trackEl.getBoundingClientRect();
+      return r.width > 0 ? Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) : 0;
+    };
+    let activeId = null;
+    const applyRatio = (ratio, commit) => {
+      syncOstSeekBars(ratio * 100);
+      if (commit && ostAudioEl && ostAudioEl.duration > 0) {
+        ostAudioEl.currentTime = ratio * ostAudioEl.duration;
+      }
+    };
+    trackEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+      activeId = e.pointerId;
+      ostScrubbing = true;
+      trackEl.classList.add('scrubbing');
+      try { trackEl.setPointerCapture(e.pointerId); } catch {}
+      applyRatio(ratioFromEv(e), false);
+    });
+    trackEl.addEventListener('pointermove', (e) => {
+      if (activeId !== e.pointerId) return;
+      e.stopPropagation();
+      applyRatio(ratioFromEv(e), false);
+    });
+    const endScrub = (e) => {
+      if (activeId !== e.pointerId) return;
+      e.stopPropagation();
+      activeId = null;
+      ostScrubbing = false;
+      trackEl.classList.remove('scrubbing');
+      try { trackEl.releasePointerCapture(e.pointerId); } catch {}
+      applyRatio(ratioFromEv(e), true);
+    };
+    trackEl.addEventListener('pointerup', endScrub);
+    trackEl.addEventListener('pointercancel', endScrub);
   }
 
   function ensureOstAudio() {
@@ -1583,6 +1755,8 @@
       ostAudioEl = document.createElement('audio');
       ostAudioEl.crossOrigin = 'anonymous';
       ostAudioEl.preload = 'none';
+      ostAudioEl.addEventListener('timeupdate', () => syncOstSeekBars());
+      ostAudioEl.addEventListener('loadedmetadata', () => syncOstSeekBars());
       ostAudioEl.addEventListener('ended', () => {
         const tracks = getOstTracks();
         if (ostShuffle && tracks.length > 1) {
@@ -1634,7 +1808,8 @@
       ostAudioEl.volume = vol;
     }
     if (ostFilterNode && ctx) {
-      ostFilterNode.frequency.setTargetAtTime(ostMuffled ? 520 : 20000, ctx.currentTime, 0.08);
+      const effectiveMuffle = Boolean(ostMuffled || ostBlurMuffled);
+      ostFilterNode.frequency.setTargetAtTime(effectiveMuffle ? 460 : 20000, ctx.currentTime, 0.14);
     }
   }
 
@@ -1828,17 +2003,32 @@
         background-color: transparent !important;
       }
 
+      /* Seamless full-bleed chat canvas: kill opaque bottom/top scroll-fade shelves & main body frame seam! */
+      html.ag-lbg-enabled [data-main-content-body="true"],
+      html.ag-lbg-enabled [data-testid="conversation-view"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      html.ag-lbg-enabled [data-main-content-body="true"] .pointer-events-none.bottom-0,
+      html.ag-lbg-enabled [data-main-content-body="true"] .pointer-events-none.top-0,
+      html.ag-lbg-enabled [data-testid="conversation-view"] .pointer-events-none.bottom-0,
+      html.ag-lbg-enabled [data-testid="conversation-view"] .pointer-events-none.top-0 {
+        background: transparent !important;
+        background-image: none !important;
+        opacity: 0 !important;
+      }
+
       html.ag-lbg-enabled [data-ag-lbg-surface="clear"] {
         background-color: transparent !important;
         background-image: none !important;
       }
 
-      /* Compact left sidebar ONLY gets backdrop-filter (capped 12px = 144Hz GPU budget!) */
+      /* Left sidebar: frosted Liquid Glass tint WITHOUT per-frame GPU backdrop-filter (wallpaper behind is already blurred -> frees ~60% GPU every frame!) */
       html.ag-lbg-enabled [data-ag-lbg-surface="panel"] {
-        background-color: rgba(var(--ag-lbg-rgb, 16, 18, 26), var(--lbg-surface-opacity)) !important;
-        backdrop-filter: blur(min(var(--lbg-glass-blur), 12px)) saturate(min(var(--lbg-glass-sat), 1.55)) !important;
-        -webkit-backdrop-filter: blur(min(var(--lbg-glass-blur), 12px)) saturate(min(var(--lbg-glass-sat), 1.55)) !important;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+        background: linear-gradient(180deg, rgba(var(--ag-lbg-rgb, 18, 14, 28), calc(var(--lbg-surface-opacity) + 0.08)) 0%, rgba(var(--ag-lbg-rgb, 14, 12, 24), calc(var(--lbg-surface-opacity) + 0.14)) 100%) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset -1px 0 0 rgba(255, 255, 255, 0.07);
       }
 
       /* Secondary panes & inner cards: crisp frosted tint with ZERO stacked backdrop-filter = locked 144fps! */
@@ -1846,6 +2036,12 @@
         background-color: rgba(var(--ag-lbg-rgb, 18, 20, 28), calc(var(--lbg-surface-opacity) * 0.62)) !important;
         border: 1px solid rgba(255, 255, 255, 0.08) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      }
+
+      /* Freeze offscreen historical chat turns completely so 50+ past messages (hundreds of 3D bold/heading animations!) consume 0 GPU & 0 VRAM! */
+      html.ag-lbg-enabled [data-testid="agent-response"] {
+        content-visibility: auto;
+        contain-intrinsic-size: auto 320px;
       }
 
       /* REAL Chat & Composer Font Scaling (14px - 26px) + Dynamic Living Readability */
@@ -1964,6 +2160,51 @@
         border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
         border-radius: 0 !important;
         box-shadow: none !important;
+      }
+
+      /* Compact Apple Liquid Glass pills for Hook Json PreInvocation, live focus/tool-group bar & Worked-for rows (zero breakage, full click-to-expand!) */
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="worked-for-collapsible"],
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-ag-lbg-chat-bar="1"],
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) {
+        display: inline-flex !important;
+        width: auto !important;
+        max-width: 100% !important;
+        padding: 3px 10px !important;
+        min-height: 24px !important;
+        border-radius: 999px !important;
+        font-size: 11px !important;
+        opacity: 0.66;
+        background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 8px rgba(0, 0, 0, 0.18) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="worked-for-collapsible"]:hover,
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-ag-lbg-chat-bar="1"]:hover,
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)):hover {
+        opacity: 1;
+      }
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) > button,
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="tool-group-collapsible"]:not(:has(pre)) > div {
+        padding: 0 !important;
+        width: auto !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="system-message-row"] > div:not(:has(pre)) {
+        display: inline-flex !important;
+        width: auto !important;
+        max-width: 100% !important;
+        border-radius: 999px !important;
+        opacity: 0.56;
+        background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 8px rgba(0, 0, 0, 0.16) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="system-message-row"] > div:not(:has(pre)):hover {
+        opacity: 1;
+      }
+      html.ag-lbg-enabled.ag-lbg-compact-meta [data-testid="system-message-row"] > div:not(:has(pre)) button {
+        padding: 2px 10px !important;
+        min-height: 22px !important;
+        font-size: 10.5px !important;
       }
 
       /* 2. User chat message bubbles: clean frosted Liquid Glass natively via data-testid */
@@ -2119,8 +2360,17 @@
       }
 
       /* === HOTLINE MIAMI 2: REAL LAYERED 3D TEXT ("THE EDITOR") + STATIONARY LASER UNDERLINE (144FPS COMPOSITED!) === */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline ol:has(li[data-ag-lbg-chat-text="1"]),
+      html.ag-lbg-enabled.ag-lbg-txt-hotline ul:has(li[data-ag-lbg-chat-text="1"]) {
+        padding-left: 28px !important;
+      }
       html.ag-lbg-enabled.ag-lbg-txt-hotline li[data-ag-lbg-chat-text="1"] {
-        padding-left: 6px;
+        list-style-position: outside !important;
+        padding-left: 8px !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline li[data-ag-lbg-chat-text="1"]::marker {
+        color: #7ef9ff;
+        font-weight: 700;
       }
 
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] {
@@ -2130,21 +2380,24 @@
           0 2px 10px rgba(0, 0, 0, 0.88);
       }
 
-      /* Outer heading keeps a rock-solid stationary neon laser bar (::after) that never tilts or wobbles! */
+      /* Outer heading keeps a rock-solid stationary neon laser bar (::after) when ag-lbg-hotline-underline is ON! */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
         position: relative !important;
         display: inline-block !important;
         margin: 6px 2px 10px 2px;
-        padding: 0 6px 8px 1px;
+        padding: 0 6px 4px 1px;
         background: none !important;
         background-image: none !important;
         animation: none !important;
         transform: none !important;
         perspective: 620px;
       }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
+        padding-bottom: 8px;
+      }
 
-      /* Stationary dynamic Miami laser underline (pure GPU transform/opacity pulse, stays 100% level!) */
-      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::after {
+      /* Stationary dynamic Miami laser underline — 100% toggleable via Neon Underline in Text tab! */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::after {
         content: "";
         position: absolute;
         left: 0;
@@ -2157,7 +2410,7 @@
         pointer-events: none;
         transform: none !important;
       }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::before {
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::before {
         content: "";
         position: absolute;
         left: 0;
@@ -2198,8 +2451,8 @@
           0 0 14px rgba(255, 42, 133, 0.42);
         will-change: transform;
       }
-      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::before,
-      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::after {
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d:not(.ag-lbg-h3d-rich)::before,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d:not(.ag-lbg-h3d-rich)::after {
         content: attr(data-text);
         position: absolute;
         left: 0;
@@ -2212,7 +2465,7 @@
         -webkit-text-stroke: 0.6px rgba(18, 4, 34, 0.9);
       }
       /* Deep 3D shadow slab (physically pushed back in Z-space -> real 3D parallax when tilted!) */
-      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::before {
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d:not(.ag-lbg-h3d-rich)::before {
         color: #2b0a4d;
         -webkit-text-fill-color: #2b0a4d;
         transform: translate3d(3px, 4px, -16px);
@@ -2220,47 +2473,152 @@
         z-index: -2;
       }
       /* Mid magenta-violet 3D bevel layer */
-      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::after {
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d:not(.ag-lbg-h3d-rich)::after {
         color: #c026d3;
         -webkit-text-fill-color: #c026d3;
         transform: translate3d(1.5px, 2px, -8px);
         text-shadow: 1px 1px 0 #7e22ce;
         z-index: -1;
       }
+      /* Rich headings (with ANY nested tags like strong/b/a/code/svg): crisp native multi-layer 3D depth with zero pseudo-element ghost misalignment */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d.ag-lbg-h3d-rich {
+        text-shadow:
+          -1px -1px 0 #7ef9ff,
+          1px 1px 0 #e040fb,
+          2px 2px 0 #9333ea,
+          3.5px 3.5px 0 #4c1d95,
+          5px 5px 0 #1e0836,
+          0 0 16px rgba(255, 42, 133, 0.48);
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d strong,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d b {
+        display: inline !important;
+        animation: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
 
       /* Pure GPU-composited 3D perspective float (ONLY transform — zero text-shadow repaint = locked 144fps!) */
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway .ag-lbg-h3d {
-        animation: agLbgReal3DFloat 5.6s ease-in-out infinite;
+        animation: agLbgReal3DFloat 5.2s ease-in-out infinite;
       }
       @keyframes agLbgReal3DFloat {
         0%, 100% { transform: rotateX(10deg) rotateY(-9deg) translate3d(0, 0px, 0); }
         50% { transform: rotateX(-6deg) rotateY(9deg) translate3d(0, -2.5px, 8px); }
       }
+      /* Zero-overlap 3D Hotline Miami arcade sway: pure vertical 3D pitch + subtle italic skew/float -> NEVER expands sideways into neighbor text! */
+      @keyframes agLbgChat3DFloat {
+        0%, 100% {
+          transform: perspective(720px) rotateX(13deg) skewX(-2.4deg) rotateZ(-0.4deg) translate3d(0, 0.5px, 0);
+        }
+        25% {
+          transform: perspective(720px) rotateX(4deg) skewX(0.6deg) rotateZ(0.2deg) translate3d(0, -1.6px, 0);
+        }
+        50% {
+          transform: perspective(720px) rotateX(-11deg) skewX(2.4deg) rotateZ(0.4deg) translate3d(0, -2.2px, 0);
+        }
+        75% {
+          transform: perspective(720px) rotateX(-2deg) skewX(-0.8deg) rotateZ(-0.2deg) translate3d(0, -0.4px, 0);
+        }
+      }
 
-      /* Bold phrases: crisp sculpted 3D lilac-pink face + deep violet 3D extrusion — ZERO underline, zero animation repaint */
+      /* Authentic Hotline Miami VHS Micro-Shiver using independent CSS translate so it NEVER resets or snaps the running 3D float animation! */
+      @keyframes agLbgHmShiver {
+        0%, 100% { translate: 0px 0px; }
+        18% { translate: -0.9px -0.5px; }
+        36% { translate: 0.9px 0.4px; }
+        54% { translate: -0.6px 0.6px; }
+        72% { translate: 0.6px -0.4px; }
+        88% { translate: -0.3px 0.2px; }
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hm-jitter .ag-lbg-h3d.ag-lbg-hm-shiver {
+        animation: agLbgReal3DFloat 5.2s ease-in-out infinite, agLbgHmShiver 0.42s ease-in-out 1;
+        text-shadow:
+          -1.6px -0.6px 0 #00f5ff,
+          1.6px 0.8px 0 #ff2a85,
+          2.6px 2.4px 0 #7e22ce,
+          3.4px 3.8px 0 #1a0630,
+          0 0 18px rgba(0, 245, 255, 0.58) !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hm-jitter [data-ag-lbg-chat-text="1"] strong.ag-lbg-hm-shiver,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hm-jitter [data-ag-lbg-chat-text="1"] b.ag-lbg-hm-shiver {
+        animation: agLbgChat3DFloat 4.4s ease-in-out infinite, agLbgHmShiver 0.42s ease-in-out 1;
+        text-shadow:
+          -1.4px -0.6px 0 #00f5ff,
+          1.4px 0.8px 0 #ff2a85,
+          2.4px 2.2px 0 #7e22ce,
+          3.2px 3.4px 0 #1a0630,
+          0 0 16px rgba(0, 245, 255, 0.54) !important;
+      }
+
+      /* Chat bold phrases & lead-in titles: sculpted 3D Hotline Miami float, mathematically bounded inside its box (zero left/right overlap!) */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b {
-        display: inline;
-        color: #fbe8ff !important;
-        -webkit-text-fill-color: #fbe8ff !important;
-        font-weight: 800 !important;
-        letter-spacing: 0.015em;
+        position: relative;
+        display: inline-block;
+        max-width: 100%;
+        vertical-align: top;
+        transform-origin: 50% 55%;
+        margin: 0 3px 0 1px;
+        color: #fff2ff !important;
+        -webkit-text-fill-color: #fff2ff !important;
+        font-weight: 850 !important;
+        letter-spacing: 0.02em;
         background: none !important;
         background-image: none !important;
-        padding: 0 1px;
-        -webkit-text-stroke: 0.35px rgba(24, 6, 40, 0.85);
+        padding: 0 2px;
+        -webkit-text-stroke: 0.42px rgba(24, 6, 40, 0.90);
         text-shadow:
-          -0.6px -0.6px 0 rgba(126, 249, 255, 0.72),
-          0.6px 0.9px 0 #d946ef,
-          1.2px 1.8px 0 #9333ea,
-          1.8px 2.7px 0 #4c1d95,
-          2.4px 3.6px 0 #1a0630;
-        transition: color 0.16s ease;
+          -0.8px -0.8px 0 rgba(126, 249, 255, 0.82),
+          0.8px 1.1px 0 #e040fb,
+          1.6px 2.1px 0 #9333ea,
+          2.4px 3.1px 0 #4c1d95,
+          3.2px 4.1px 0 #1a0630,
+          0 0 14px rgba(255, 42, 133, 0.38);
+        transition: color 0.16s ease, text-shadow 0.2s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-testid="agent-response"]:nth-last-of-type(-n+3) [data-ag-lbg-chat-text="1"] strong,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-testid="agent-response"]:nth-last-of-type(-n+3) [data-ag-lbg-chat-text="1"] b,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:hover strong,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"]:hover b {
+        animation: agLbgChat3DFloat 4.4s ease-in-out infinite;
       }
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong:hover,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b:hover {
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
+        text-shadow:
+          -1px -1px 0 #7ef9ff,
+          1px 1.3px 0 #ff2a85,
+          2px 2.6px 0 #9333ea,
+          3px 3.9px 0 #4c1d95,
+          0 0 18px rgba(0, 245, 255, 0.55);
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway li[data-ag-lbg-chat-text="1"]:nth-child(2n) strong,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway p[data-ag-lbg-chat-text="1"]:nth-child(2n) strong {
+        animation-delay: -1.6s;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway li[data-ag-lbg-chat-text="1"]:nth-child(3n) strong,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway p[data-ag-lbg-chat-text="1"]:nth-child(3n) strong {
+        animation-delay: -3.1s;
+      }
+      /* Optional neon laser underline under lead-in bold titles in chat when Neon Underline is ON */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline li[data-ag-lbg-chat-text="1"] > strong:first-child,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline p[data-ag-lbg-chat-text="1"] > strong:first-child {
+        padding-bottom: 3px;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline li[data-ag-lbg-chat-text="1"] > strong:first-child::after,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-underline p[data-ag-lbg-chat-text="1"] > strong:first-child::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #ff2a85 0%, #c026d3 42%, #00f5ff 86%, transparent 100%);
+        box-shadow: 0 0 8px rgba(255, 42, 133, 0.50), 0 0 12px rgba(0, 245, 255, 0.30);
+        pointer-events: none;
       }
 
       /* Links: sharp cyan 3D bevel + subtle hover glow */
@@ -2424,23 +2782,39 @@
       html.ag-lbg-enabled [role="tooltip"],
       html.ag-lbg-enabled [role="menu"],
       html.ag-lbg-enabled [role="listbox"],
+      html.ag-lbg-enabled [role="tooltip"],
       html.ag-lbg-enabled [data-radix-popper-content-wrapper] > *,
       html.ag-lbg-enabled [data-radix-popper-content-wrapper] [data-side],
       html.ag-lbg-enabled [data-floating-ui-portal] > div,
       html.ag-lbg-enabled [data-ag-lbg-popover="1"] {
-        background: linear-gradient(135deg, rgba(16, 22, 38, 0.56) 0%, rgba(28, 16, 44, 0.62) 100%) !important;
-        backdrop-filter: blur(calc(var(--lbg-glass-blur) + 6px)) saturate(1.85) !important;
-        -webkit-backdrop-filter: blur(calc(var(--lbg-glass-blur) + 6px)) saturate(1.85) !important;
-        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 30%, rgba(255, 255, 255, 0.18)) !important;
+        background: linear-gradient(145deg, rgba(16, 20, 38, 0.62) 0%, rgba(30, 14, 48, 0.68) 100%) !important;
+        backdrop-filter: blur(calc(var(--lbg-glass-blur) + 8px)) saturate(1.95) !important;
+        -webkit-backdrop-filter: blur(calc(var(--lbg-glass-blur) + 8px)) saturate(1.95) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, rgba(255, 255, 255, 0.22)) !important;
         box-shadow:
-          0 16px 44px rgba(0, 0, 0, 0.52),
-          0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 18%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+          0 16px 44px rgba(0, 0, 0, 0.56),
+          0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+        color: #f4f7ff !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-popover="1"] > *,
       html.ag-lbg-enabled [data-radix-popper-content-wrapper] > * > *,
-      html.ag-lbg-enabled [data-floating-ui-portal] > div > * {
+      html.ag-lbg-enabled [data-floating-ui-portal] > div > *,
+      html.ag-lbg-enabled [role="tooltip"] > * {
         background-color: transparent !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-popover="1"] svg,
+      html.ag-lbg-enabled [role="tooltip"] svg,
+      html.ag-lbg-enabled [data-radix-popper-content-wrapper] svg,
+      html.ag-lbg-enabled [data-floating-ui-portal] svg {
+        color: color-mix(in srgb, var(--hm-c2, #00f5ff) 86%, #ffffff) !important;
+        filter: drop-shadow(0 0 5px color-mix(in srgb, var(--hm-c2, #00f5ff) 45%, transparent)) !important;
+        flex-shrink: 0 !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-popover="1"] [class*="text-"],
+      html.ag-lbg-enabled [role="tooltip"] [class*="text-"] {
+        color: rgba(236, 244, 255, 0.88) !important;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6) !important;
       }
 
       /* Sidebar Iridescent Sections — razor-sharp luminous text + clean dot accent + glass icon buttons (zero CPU repaint!) */
@@ -2500,6 +2874,91 @@
         color: #ffffff !important;
         box-shadow: 0 0 10px color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, transparent) !important;
         transform: translateY(-0.5px);
+      }
+
+      /* Zero-latency pure CSS sidebar anti-blackout (rounded opaque-frosted theme headers so scrolled rows never bleed through, zero GPU blur!) */
+      html.ag-lbg-enabled [data-testid="pinned-section-header"],
+      html.ag-lbg-enabled [data-testid="section-header"],
+      html.ag-lbg-enabled aside [class*="sticky"],
+      html.ag-lbg-enabled nav [class*="sticky"] {
+        position: sticky;
+        z-index: 6 !important;
+        background: linear-gradient(180deg, rgba(36, 18, 46, 0.92) 0%, rgba(22, 12, 32, 0.92) 100%) !important;
+        background-color: rgba(24, 13, 34, 0.92) !important;
+        border-radius: 10px !important;
+        border: 1px solid rgba(255, 255, 255, 0.10) !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      html.ag-lbg-enabled aside [class*="bg-ide-sidebar"],
+      html.ag-lbg-enabled nav [class*="bg-ide-sidebar"],
+      html.ag-lbg-enabled [class*="bg-ide-sidebar-background"] {
+        background-color: transparent !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-sidebar-glow [data-testid="conversation-row-sidebar"]:not([data-ag-lbg-item]) {
+        border-radius: 10px !important;
+        background-color: transparent !important;
+        background-image: linear-gradient(115deg, rgba(168, 85, 247, 0.12) 0%, rgba(129, 140, 248, 0.09) 55%, rgba(244, 114, 182, 0.10) 100%) !important;
+        border: 1px solid rgba(192, 132, 252, 0.22) !important;
+        box-shadow: inset 3px 0 0 rgba(192, 132, 252, 0.72) !important;
+      }
+
+      /* Hotline Miami × Liquid Glass standalone "+ New Conversation" CTA button */
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"] {
+        position: relative !important;
+        overflow: hidden !important;
+        border-radius: 11px !important;
+        background:
+          linear-gradient(105deg, rgba(255, 42, 133, 0.20) 0%, rgba(18, 16, 36, 0.56) 46%, rgba(0, 245, 255, 0.16) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 54%, rgba(255, 255, 255, 0.22)) !important;
+        box-shadow:
+          inset 3px 0 0 #ff2a85,
+          inset 0 1px 0 rgba(255, 255, 255, 0.28),
+          0 6px 18px rgba(0, 0, 0, 0.34),
+          0 0 14px rgba(255, 42, 133, 0.18) !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.03em !important;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72), 0 0 10px rgba(0, 245, 255, 0.28) !important;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease, background 0.22s ease !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"]::after {
+        content: "";
+        position: absolute;
+        top: 0; left: -120%; width: 70%; height: 100%;
+        background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.22) 50%, transparent 100%);
+        transform: skewX(-20deg);
+        pointer-events: none;
+        transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"]:hover {
+        transform: translateY(-1px) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 72%, rgba(255, 255, 255, 0.36)) !important;
+        background:
+          linear-gradient(105deg, rgba(255, 42, 133, 0.30) 0%, rgba(22, 18, 44, 0.62) 48%, rgba(0, 245, 255, 0.26) 100%) !important;
+        box-shadow:
+          inset 3px 0 0 #00f5ff,
+          inset 0 1px 0 rgba(255, 255, 255, 0.38),
+          0 10px 24px rgba(0, 0, 0, 0.42),
+          0 0 20px rgba(0, 245, 255, 0.28),
+          0 0 14px rgba(255, 42, 133, 0.26) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"]:hover::after {
+        left: 145%;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"]:active {
+        transform: scale(0.985) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"] > *,
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"] span,
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"] div {
+        background: transparent !important;
+        background-color: transparent !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-newconv="1"] svg {
+        color: #00f5ff !important;
+        filter: drop-shadow(0 0 6px rgba(0, 245, 255, 0.72)) !important;
       }
 
       /* Sidebar items: NEVER override position, transform, or overflow; kill ALL opaque dark hover boxes & fade masks inside/adjacent! */
@@ -2600,13 +3059,15 @@
       }
       html.ag-lbg-enabled #ag-liquid-bg-root { opacity: 1; }
       #ag-lbg-base { position: absolute; inset: 0; transition: background 0.5s ease; }
-      #ag-lbg-media-wrap { position: absolute; inset: 0; overflow: hidden; opacity: var(--lbg-media-opacity); transition: opacity 0.3s ease; }
+      #ag-lbg-media-wrap {
+        position: absolute; inset: 0; overflow: hidden; opacity: var(--lbg-media-opacity);
+        transition: opacity 0.3s ease; will-change: transform;
+      }
       #ag-lbg-img, #ag-lbg-video {
         position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;
-        /* Static filter — never recalculate 18px Gaussian blur per frame (144fps GPU lock!) */
+        /* Static cached GPU filter layer — NEVER moved directly with mouse parallax! */
         filter: blur(var(--lbg-media-blur)) saturate(var(--lbg-media-sat)) brightness(var(--lbg-media-bright));
-        transform: translate3d(var(--lbg-px, 0px), var(--lbg-py, 0px), 0) scale(var(--lbg-media-scale));
-        will-change: transform;
+        transform: scale(var(--lbg-media-scale)) translateZ(0);
       }
       /* Zero fullscreen 46px filter blur AND zero mix-blend-mode framebuffer readback -> locked 144Hz GPU! */
       #ag-lbg-orbs {
@@ -2623,11 +3084,70 @@
       /* No fullscreen 20px CSS blur or mix-blend-mode on canvas -> 144fps mouse trails! */
       #ag-lbg-fluid-canvas {
         position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-        opacity: 0.74;
+        opacity: 0.78;
+        transform: translateZ(0);
       }
       /* Disabled fullscreen rotating soft-light conic-gradient (saved ~1 full 2560x1440 blend pass per frame!) */
       #ag-lbg-sheen {
         display: none !important;
+      }
+
+      /* === HOTLINE MIAMI 2: HAWAII '85 (BEARD JUNGLE WAR) ANIMATED MAP-EDGE OVERFLOWS (144Hz GPU-ONLY!) === */
+      #ag-lbg-hawaii-edges {
+        position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+        opacity: 0; transition: opacity 0.6s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-hawaii-edges #ag-lbg-hawaii-edges {
+        opacity: clamp(0.45, calc(0.76 + var(--lbg-bass, 0) * 0.24), 1);
+      }
+      .lbg-hw-edge {
+        position: absolute; pointer-events: none; will-change: transform, opacity;
+      }
+      .lbg-hw-top {
+        top: -12%; left: -12%; right: -12%; height: 34vh;
+        background:
+          radial-gradient(62% 95% at 18% 0%, rgba(255, 118, 44, 0.56) 0%, rgba(255, 42, 133, 0.24) 46%, transparent 78%),
+          radial-gradient(58% 95% at 84% 0%, rgba(255, 206, 56, 0.48) 0%, rgba(0, 238, 190, 0.22) 48%, transparent 78%);
+        animation: agLbgHwWaveA 11s ease-in-out infinite alternate;
+      }
+      .lbg-hw-bottom {
+        bottom: -12%; left: -12%; right: -12%; height: 36vh;
+        background:
+          radial-gradient(64% 95% at 20% 100%, rgba(0, 238, 186, 0.54) 0%, rgba(56, 189, 248, 0.22) 48%, transparent 78%),
+          radial-gradient(62% 95% at 82% 100%, rgba(255, 42, 133, 0.56) 0%, rgba(255, 136, 48, 0.24) 48%, transparent 78%);
+        animation: agLbgHwWaveB 13s ease-in-out infinite alternate;
+      }
+      .lbg-hw-left {
+        top: -10%; bottom: -10%; left: -10%; width: 26vw;
+        background:
+          radial-gradient(95% 58% at 0% 24%, rgba(255, 72, 138, 0.44) 0%, rgba(255, 160, 56, 0.18) 46%, transparent 76%),
+          radial-gradient(95% 58% at 0% 78%, rgba(0, 236, 178, 0.44) 0%, rgba(168, 85, 247, 0.18) 48%, transparent 76%);
+        animation: agLbgHwWaveC 14s ease-in-out infinite alternate;
+      }
+      .lbg-hw-right {
+        top: -10%; bottom: -10%; right: -10%; width: 28vw;
+        background:
+          radial-gradient(95% 56% at 100% 22%, rgba(255, 184, 52, 0.48) 0%, rgba(255, 42, 133, 0.20) 46%, transparent 76%),
+          radial-gradient(95% 60% at 100% 78%, rgba(0, 234, 255, 0.46) 0%, rgba(192, 38, 211, 0.22) 48%, transparent 76%);
+        animation: agLbgHwWaveD 12s ease-in-out infinite alternate;
+      }
+      @keyframes agLbgHwWaveA {
+        0% { transform: translate3d(-4%, 0%, 0) scale(1); opacity: 0.78; }
+        50% { transform: translate3d(3%, 2%, 0) scale(1.06); opacity: 1; }
+        100% { transform: translate3d(5%, -1%, 0) scale(0.98); opacity: 0.84; }
+      }
+      @keyframes agLbgHwWaveB {
+        0% { transform: translate3d(4%, 0%, 0) scale(1.02); opacity: 0.84; }
+        50% { transform: translate3d(-3%, -2%, 0) scale(1.07); opacity: 1; }
+        100% { transform: translate3d(-5%, 1%, 0) scale(0.98); opacity: 0.78; }
+      }
+      @keyframes agLbgHwWaveC {
+        0% { transform: translate3d(0%, -4%, 0) scale(1); opacity: 0.76; }
+        100% { transform: translate3d(2%, 5%, 0) scale(1.06); opacity: 0.96; }
+      }
+      @keyframes agLbgHwWaveD {
+        0% { transform: translate3d(0%, 4%, 0) scale(1.02); opacity: 0.94; }
+        100% { transform: translate3d(-2%, -5%, 0) scale(1.06); opacity: 0.78; }
       }
       #ag-lbg-scrim {
         position: absolute; inset: 0;
@@ -2680,7 +3200,7 @@
         100% { box-shadow: inset 0 0 0 transparent; }
       }
 
-      html.ag-lbg-shaking body {
+      #ag-liquid-bg-root.ag-lbg-shaking {
         animation: agLbgScreenShake 0.18s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
       }
       @keyframes agLbgScreenShake {
@@ -2730,8 +3250,46 @@
         height: 28px;
         object-fit: contain;
         image-rendering: pixelated;
+        will-change: transform;
         filter: drop-shadow(-1px 0 0 var(--hm-c2, #00f5ff)) drop-shadow(1px 1px 0 var(--hm-c1, #ff2a85)) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.85));
-        animation: agLbgMaskBob 4.0s ease-in-out infinite alternate;
+        animation: agLbgMaskBob 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+      #ag-liquid-bg-fab .hm-fab-avatar {
+        transition: scale 0.36s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+      }
+      #ag-liquid-bg-fab:hover .hm-fab-avatar {
+        scale: 1.08;
+        box-shadow: inset 0 1px 4px rgba(255, 255, 255, 0.35), 0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent);
+      }
+      .hm-fab-sheen {
+        position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none;
+      }
+      .hm-fab-sheen::after {
+        content: ""; position: absolute; top: -40%; bottom: -40%; left: -60%; width: 48%;
+        background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.24) 50%, transparent 100%);
+        transform: translateX(0) skewX(-18deg);
+        opacity: 0;
+        transition: opacity 0.25s ease;
+      }
+      #ag-liquid-bg-fab:hover .hm-fab-sheen::after {
+        transform: translateX(360%) skewX(-18deg);
+        opacity: 1;
+        transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+      }
+      .hm-fab-ring {
+        position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+        border: 1.5px solid transparent;
+        border-top-color: var(--hm-c2, #00f5ff);
+        border-right-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 70%, transparent);
+        opacity: 0.45;
+        will-change: transform, opacity;
+        animation: agLbgRingOrbit 5.5s linear infinite;
+        transition: opacity 0.22s ease;
+      }
+      #ag-liquid-bg-fab:hover .hm-fab-ring { opacity: 0.95; }
+      @keyframes agLbgRingOrbit {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
       }
       .hm-hud-flex {
         display: flex;
@@ -2744,12 +3302,19 @@
         height: 58px;
         object-fit: contain;
         image-rendering: pixelated;
+        will-change: transform;
         filter: drop-shadow(-2px 0 0 #00f5ff) drop-shadow(2px 2px 0 #ff2a85) drop-shadow(0 4px 14px rgba(0, 0, 0, 0.75));
-        animation: agLbgMaskBob 3.4s ease-in-out infinite alternate;
+        animation: agLbgMaskBob 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
       }
       @keyframes agLbgMaskBob {
-        0% { transform: rotate(-2.2deg) translateY(0px); }
-        100% { transform: rotate(2.2deg) translateY(-2px); }
+        0%, 100% { transform: translate3d(0, 0.8px, 0) rotate(-4.2deg) scale(1); }
+        25% { transform: translate3d(0.6px, -1.6px, 0) rotate(0.8deg) scale(1.04); }
+        50% { transform: translate3d(0, -2.4px, 0) rotate(4.2deg) scale(1.06); }
+        75% { transform: translate3d(-0.6px, -0.8px, 0) rotate(-0.8deg) scale(1.02); }
+      }
+      @keyframes agLbgMaskExcited {
+        0%, 100% { transform: translate3d(0, 0px, 0) rotate(-7deg) scale(1.06); }
+        50% { transform: translate3d(0, -3.2px, 0) rotate(7deg) scale(1.14); }
       }
       .hm-vcr-img {
         height: 24px;
@@ -2880,8 +3445,8 @@
       /* Combo Counter & Score HUD */
       #ag-lbg-hm-hud {
         position: fixed;
-        top: 56px;
-        right: 22px;
+        top: 72px;
+        right: 24px;
         z-index: 2147482700;
         pointer-events: none;
         text-align: right;
@@ -2993,53 +3558,63 @@
         100% { top: 112%; }
       }
 
-      /* STAGE CLEAR Banner */
+      /* STAGE CLEAR Compact Corner Glass Chip (never overlaps chat text!) */
       #ag-lbg-hm-stage {
         position: fixed;
-        top: 62px;
-        left: 50%;
+        top: 46px;
+        right: 20px;
         z-index: 2147482760;
         pointer-events: none;
-        text-align: center;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        background: linear-gradient(135deg, rgba(16, 20, 40, 0.68), rgba(34, 14, 52, 0.72));
+        backdrop-filter: blur(18px) saturate(1.9);
+        -webkit-backdrop-filter: blur(18px) saturate(1.9);
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(255, 255, 255, 0.25));
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 18px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
         opacity: 0;
-        transform: translateX(-50%) perspective(500px) rotateX(12deg) rotateZ(-2deg) scale(0.8);
+        transform: translate3d(26px, 0, 0) scale(0.94);
       }
       #ag-lbg-hm-stage.active {
-        animation: agLbgStageClear 2.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: agLbgStageClear 2.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+      .hm-stage-dot {
+        width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+        background: #00f5ff;
+        box-shadow: 0 0 10px #00f5ff, 0 0 16px #ff2a85;
       }
       .hm-stage-main {
-        font-family: "Impact", "Arial Black", system-ui, sans-serif;
-        font-size: 34px;
+        font-family: "Consolas", system-ui, sans-serif;
+        font-size: 11px;
+        font-weight: 800;
         letter-spacing: 0.12em;
         color: #ffffff;
-        text-shadow:
-          -2px -1px 0 #00f5ff,
-          2px 2px 0 #ff2a85,
-          4px 4px 0 #9333ea,
-          6px 6px 0 #1e1038,
-          0 0 26px rgba(255, 42, 133, 0.85),
-          0 0 40px rgba(0, 245, 255, 0.55);
+        text-shadow: 0 0 10px rgba(0, 245, 255, 0.65), 1px 1px 0 rgba(255, 42, 133, 0.75);
+      }
+      #ag-lbg-hm-stage .hm-go-arrow {
+        height: 15px; width: auto; image-rendering: pixelated;
+        filter: drop-shadow(0 0 6px rgba(255, 42, 133, 0.7));
       }
       .hm-stage-sub {
         display: inline-block;
-        margin-top: 3px;
-        padding: 3px 12px;
+        padding: 2px 8px;
         border-radius: 99px;
-        background: linear-gradient(90deg, rgba(255, 42, 133, 0.72), rgba(0, 224, 255, 0.72));
-        border: 1px solid rgba(255, 255, 255, 0.45);
+        background: linear-gradient(90deg, rgba(255, 42, 133, 0.42), rgba(0, 224, 255, 0.36));
+        border: 1px solid rgba(255, 255, 255, 0.25);
         font-family: "Consolas", system-ui, sans-serif;
-        font-size: 12px;
+        font-size: 10px;
         font-weight: 700;
-        letter-spacing: 0.14em;
-        color: #fff;
-        box-shadow: 0 4px 18px rgba(255, 42, 133, 0.45);
+        letter-spacing: 0.08em;
+        color: #f8fbff;
       }
       @keyframes agLbgStageClear {
-        0% { opacity: 0; transform: translateX(-50%) rotateZ(-2deg) scale(0.88) translateY(-10px); }
-        16% { opacity: 1; transform: translateX(-50%) rotateZ(-1.1deg) scale(1.02) translateY(0); }
-        52% { opacity: 1; transform: translateX(-50%) rotateZ(1.1deg) scale(1) translateY(-1.5px); }
-        84% { opacity: 1; transform: translateX(-50%) rotateZ(-0.6deg) scale(1) translateY(0); }
-        100% { opacity: 0; transform: translateX(-50%) rotateZ(0.8deg) scale(0.95) translateY(-6px); }
+        0% { opacity: 0; transform: translate3d(28px, 0, 0) scale(0.92); }
+        14% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        84% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+        100% { opacity: 0; transform: translate3d(18px, 0, 0) scale(0.96); }
       }
 
       /* Optional Retro CRT Scanlines */
@@ -3081,12 +3656,19 @@
         cursor: grab; display: inline-flex; align-items: center; gap: 9px;
         color: #f8fbff; opacity: 0.96; overflow: visible;
         transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.07 + var(--lbg-bass, 0) * 0.08));
-        transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s ease, padding 0.22s ease;
+        translate: var(--lbg-dodge-x, 0px) var(--lbg-dodge-y, 0px);
+        transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), padding 0.22s ease, translate 0.72s cubic-bezier(0.16, 1, 0.3, 1), filter 0.4s ease;
         user-select: none; -webkit-app-region: no-drag;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
       #ag-liquid-bg-fab.compact { padding: 5px; width: 46px; justify-content: center; gap: 0; }
-      #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent); }
+      #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; translate: 0px 0px !important; opacity: 1 !important; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent); }
+      #ag-liquid-bg-fab.lbg-dodge-ghost:not(:hover):not(.dragging),
+      #ag-lbg-mini-player.lbg-dodge-ghost:not(:hover):not(.dragging),
+      #ag-lbg-answering.lbg-dodge-ghost:not(:hover) {
+        opacity: 0.22 !important;
+        filter: saturate(0.75);
+      }
       #ag-liquid-bg-fab::before {
         content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.3px;
         background: linear-gradient(135deg, var(--hm-c2, #00f5ff), rgba(255, 255, 255, 0.32), var(--hm-c1, #ff2a85));
@@ -3244,11 +3826,12 @@
         color: #f8fbff; padding: 7px 10px;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
         opacity: 0; pointer-events: none; transform: translateY(14px) scale(0.94);
-        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+        translate: var(--lbg-dodge-x, 0px) var(--lbg-dodge-y, 0px);
+        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), translate 0.72s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, filter 0.4s ease;
         user-select: none; -webkit-app-region: no-drag; cursor: grab; box-sizing: border-box;
       }
       #ag-lbg-mini-player.visible { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); backdrop-filter: blur(14px) saturate(1.6); -webkit-backdrop-filter: blur(14px) saturate(1.6); }
-      #ag-lbg-mini-player.dragging { cursor: grabbing; transition: none; }
+      #ag-lbg-mini-player.dragging { cursor: grabbing; transition: none; translate: 0px 0px !important; opacity: 1 !important; }
       #ag-lbg-mini-player:hover, #ag-lbg-mini-player.expanded { width: 320px; padding: 10px 12px; }
       #ag-lbg-mini-player * { box-sizing: border-box; text-shadow: none !important; }
       .lbg-mp-top { display: flex; align-items: center; gap: 9px; }
@@ -3274,124 +3857,327 @@
         max-height: 0; opacity: 0; overflow: hidden;
         transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin-top 0.24s ease;
       }
-      #ag-lbg-mini-player:hover .lbg-mp-extra, #ag-lbg-mini-player.expanded .lbg-mp-extra { max-height: 82px; opacity: 1; margin-top: 9px; }
-      .lbg-mp-scrub { width: 100%; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); cursor: pointer; overflow: hidden; margin-bottom: 4px; }
-      .lbg-mp-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85)); transition: width 0.15s linear; }
-      .lbg-mp-times { display: flex; justify-content: space-between; font-size: 9.5px; color: rgba(220, 232, 255, 0.58); margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+      #ag-lbg-mini-player:hover .lbg-mp-extra, #ag-lbg-mini-player.expanded .lbg-mp-extra { max-height: 98px; opacity: 1; margin-top: 9px; }
+
+      /* === HOTLINE MIAMI DYNAMIC NEON SEEK / PROGRESS SLIDER (Mini-Player + Studio OST Deck) === */
+      .lbg-hm-seek {
+        position: relative; width: 100%; height: 18px; display: flex; align-items: center;
+        cursor: pointer; user-select: none; touch-action: none;
+      }
+      .lbg-hm-seek-rail {
+        position: relative; width: 100%; height: 6px; border-radius: 999px;
+        background:
+          repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.09) 0px, rgba(255, 255, 255, 0.09) 1px, transparent 1px, transparent 10px),
+          rgba(8, 12, 24, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+        overflow: visible;
+        transition: height 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.18s ease;
+      }
+      .lbg-hm-seek:hover .lbg-hm-seek-rail,
+      .lbg-hm-seek.scrubbing .lbg-hm-seek-rail {
+        height: 8px;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 46%, rgba(255, 255, 255, 0.24));
+      }
+      .lbg-hm-seek-fill {
+        position: absolute; left: 0; top: -1px; bottom: -1px; width: 0%; border-radius: 999px;
+        background: linear-gradient(90deg, #ff2a85 0%, #c026d3 42%, #00f5ff 82%, #ffe600 100%);
+        box-shadow:
+          0 0 calc(8px + var(--lbg-bass, 0) * 14px) rgba(255, 42, 133, 0.55),
+          0 0 calc(10px + var(--lbg-bass, 0) * 16px) rgba(0, 245, 255, 0.42);
+        pointer-events: none;
+      }
+      .lbg-hm-seek-thumb {
+        position: absolute; top: 50%; left: 0%;
+        width: 13px; height: 13px; border-radius: 50%;
+        transform: translate(-50%, -50%) scale(calc(0.92 + var(--lbg-bass, 0) * 0.28));
+        background: radial-gradient(circle at 35% 30%, #ffffff 0%, #7ef9ff 48%, #ff2a85 100%);
+        border: 1.5px solid #ffffff;
+        box-shadow: 0 0 12px #00f5ff, 0 0 18px rgba(255, 42, 133, 0.72);
+        pointer-events: none;
+        transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.15s ease;
+      }
+      .lbg-hm-seek:hover .lbg-hm-seek-thumb,
+      .lbg-hm-seek.scrubbing .lbg-hm-seek-thumb {
+        transform: translate(-50%, -50%) scale(1.3);
+        box-shadow: 0 0 16px #ffffff, 0 0 22px #ff2a85;
+      }
+      .lbg-mp-times { display: flex; justify-content: space-between; font-size: 9.5px; color: rgba(220, 232, 255, 0.66); margin: 1px 0 6px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0.04em; }
       .lbg-mp-ctrls { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
       .lbg-mp-btn {
-        border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03));
         color: #eef4ff; border-radius: 9px; height: 26px; padding: 0 8px;
         display: inline-flex; align-items: center; justify-content: center; gap: 4px;
         font-size: 10.5px; font-weight: 600; cursor: pointer;
-        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
       }
-      .lbg-mp-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.28); }
-      .lbg-mp-btn:active { transform: scale(0.94); }
-      .lbg-mp-btn.on { border-color: var(--hm-c2, #00f5ff); background: color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent); color: #fff; }
+      .lbg-mp-btn:hover { background: rgba(255, 255, 255, 0.18); border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 52%, rgba(255, 255, 255, 0.3)); transform: translateY(-1px); }
+      .lbg-mp-btn:active { transform: scale(0.92); }
+      .lbg-mp-btn.on { border-color: var(--hm-c2, #00f5ff); background: linear-gradient(135deg, rgba(0, 245, 255, 0.24), rgba(255, 42, 133, 0.20)); color: #fff; box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, transparent); }
 
-      /* === NATIVE IN-CHAT LIVE RUSSIAN THOUGHTS (Embedded inside agent-response, ZERO floating popup!) === */
+      /* === NATIVE INLINE IN-CHAT THOUGHTS (Zero separate box/card — flows natively right inside the chat!) === */
       #ag-lbg-chat-thoughts {
+        position: relative;
         margin: 6px 0 10px 0;
-        border-radius: 13px;
-        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, rgba(255, 255, 255, 0.14));
-        border-left: 2.5px solid var(--hm-c1, #ff2a85);
-        background:
-          linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.01) 46%, rgba(0, 0, 0, 0.05) 100%),
-          linear-gradient(132deg, rgba(14, 20, 38, 0.48) 0%, rgba(30, 14, 46, 0.46) 55%, rgba(10, 26, 42, 0.48) 100%);
-        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-        overflow: hidden;
+        padding: 0 4px;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        overflow: visible;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        color: rgba(236, 244, 255, 0.90);
-        animation: agLbgTabReveal 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        color: #f6fbff;
+        animation: agLbgDialogueIn 0.3s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      #ag-lbg-chat-thoughts * { box-sizing: border-box; text-shadow: none !important; }
+      #ag-lbg-chat-thoughts.vhs-out {
+        animation: agLbgThoughtVhsOut 0.21s cubic-bezier(0.4, 0, 1, 1) forwards !important;
+      }
+      @keyframes agLbgThoughtVhsOut {
+        0% { opacity: 1; transform: translate3d(0, 0, 0) skewX(0deg); }
+        45% { opacity: 0.65; transform: translate3d(-10px, 0, 0) skewX(-6deg); filter: drop-shadow(-3px 0 0 #00f5ff) drop-shadow(3px 0 0 #ff2a85); }
+        100% { opacity: 0; transform: translate3d(14px, -3px, 0) skewX(4deg); }
+      }
+      @keyframes agLbgDialogueIn {
+        0% { opacity: 0; transform: translateY(4px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+      #ag-lbg-chat-thoughts * { box-sizing: border-box; }
       .lbg-th-head {
-        display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        padding: 7px 11px; cursor: pointer; user-select: none;
-        background: linear-gradient(90deg, rgba(255, 42, 133, 0.11), rgba(0, 245, 255, 0.08), transparent);
-        transition: background-color 0.16s ease;
+        display: inline-flex; align-items: center; gap: 8px;
+        padding: 2px 0 5px 0; cursor: pointer; user-select: none;
+        opacity: 0.86; transition: opacity 0.16s ease;
       }
-      .lbg-th-head:hover { background-color: rgba(255, 255, 255, 0.05); }
+      .lbg-th-head:hover { opacity: 1; }
       .lbg-th-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+      .lbg-th-portrait {
+        width: 22px; height: 22px; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+        background: transparent; border: none; box-shadow: none;
+      }
+      .lbg-th-portrait img {
+        width: 21px; height: 21px; object-fit: contain; image-rendering: pixelated;
+        filter: drop-shadow(0 0 6px color-mix(in srgb, var(--hm-c1, #ff2a85) 65%, transparent)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.85));
+      }
+      #ag-lbg-chat-thoughts.is-live .lbg-th-portrait img {
+        animation: agLbgSpeakerBob 1.35s ease-in-out infinite;
+      }
+      .lbg-th-portrait.glitch img {
+        animation: agLbgFabGlitch 0.38s steps(3) !important;
+      }
+      @keyframes agLbgSpeakerBob {
+        0%, 100% { transform: translateY(0) rotate(-4deg) scale(1); }
+        50% { transform: translateY(-2px) rotate(4deg) scale(1.09); }
+      }
+      .lbg-th-idcol { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+      .lbg-th-callsign-row { display: inline-flex; align-items: center; gap: 6px; }
       .lbg-th-dot {
-        width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
+        width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
         background: #34d399; box-shadow: 0 0 8px #34d399;
       }
       .lbg-th-dot.live {
-        background: #ff2a85; box-shadow: 0 0 10px #ff2a85;
-        animation: agLbgPulseDot 1.05s ease-in-out infinite;
+        background: #ff2a85; box-shadow: 0 0 12px #ff2a85, 0 0 18px rgba(0, 245, 255, 0.5);
+        animation: agLbgPulseDot 0.95s ease-in-out infinite;
       }
       .lbg-th-title {
-        font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
-        background: linear-gradient(90deg, #7ef9ff, #f5d0ff, #ff66b2);
-        -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        font-size: 12px; font-weight: 850; letter-spacing: 0.03em;
+        white-space: normal; line-height: 1.3;
+        color: #fff2ff;
+        text-shadow:
+          -0.8px -0.8px 0 rgba(0, 245, 255, 0.72),
+          1px 1.5px 0 #d946ef,
+          2px 3px 0 #3b0764;
       }
-      .lbg-th-meta { font-size: 10.5px; color: rgba(208, 222, 248, 0.64); font-weight: 600; white-space: nowrap; }
-      .lbg-th-ctrls { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+      .lbg-th-status {
+        font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+        color: rgba(126, 249, 255, 0.78);
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+      }
+      .lbg-th-ctrls { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; margin-left: 2px; }
       .lbg-th-lang {
-        border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08);
-        color: #7ef9ff; border-radius: 7px; padding: 2px 7px; font-size: 10px; font-weight: 700; cursor: pointer;
-        transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+        border: none; background: transparent;
+        color: rgba(126, 249, 255, 0.78); padding: 1px 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+        cursor: pointer; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+        transition: color 0.15s ease, transform 0.14s ease;
       }
-      .lbg-th-lang:hover { background: rgba(0, 245, 255, 0.18); border-color: var(--hm-c2, #00f5ff); color: #fff; transform: scale(1.05); }
-      .lbg-th-lang:active { transform: scale(0.93); }
+      .lbg-th-lang:hover { color: #ffffff; transform: scale(1.1); }
       .lbg-th-chev {
-        color: rgba(220, 232, 255, 0.70); font-size: 11px;
-        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        color: rgba(230, 240, 255, 0.62); font-size: 11px;
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #ag-lbg-chat-thoughts.collapsed .lbg-th-chev { transform: rotate(-90deg); }
       .lbg-th-wrap {
         display: grid; grid-template-rows: 1fr;
-        transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+        transition: grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
         opacity: 1;
       }
       #ag-lbg-chat-thoughts.collapsed .lbg-th-wrap { grid-template-rows: 0fr; opacity: 0; }
       .lbg-th-body {
-        overflow-y: auto; max-height: 290px; padding: 8px 12px 10px 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.08);
-        display: flex; flex-direction: column; gap: 8px;
+        overflow-y: auto; max-height: 240px; padding: 2px 18px 4px 0;
+        scrollbar-gutter: stable;
+        display: flex; flex-direction: column; gap: 7px;
       }
-      #ag-lbg-chat-thoughts.collapsed .lbg-th-body { padding-top: 0; padding-bottom: 0; border-top-color: transparent; overflow: hidden; }
+      #ag-lbg-chat-thoughts.collapsed .lbg-th-body { padding: 0; overflow: hidden; }
       .lbg-th-body::-webkit-scrollbar { width: 4px; }
-      .lbg-th-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 99px; }
-      .lbg-th-item {
-        font-size: 12.5px; line-height: 1.52; color: rgba(234, 242, 255, 0.88);
-        white-space: pre-wrap; word-break: break-word;
-        padding-left: 8px; border-left: 1.5px solid rgba(126, 249, 255, 0.34);
+      .lbg-th-body::-webkit-scrollbar-track { background: transparent; }
+      .lbg-th-body::-webkit-scrollbar-thumb { background: linear-gradient(180deg, rgba(126, 249, 255, 0.34), rgba(255, 42, 133, 0.34)); border-radius: 99px; }
+      .lbg-th-actions {
+        display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 7px 0; padding-right: 16px;
       }
-      .lbg-th-item-tag {
-        font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-        color: rgba(126, 249, 255, 0.65); margin-bottom: 2px;
+      .lbg-th-act {
+        position: relative;
+        display: inline-flex; align-items: center; gap: 5px;
+        padding: 3px 9px 3px 10px; border-radius: 9px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(20, 16, 36, 0.46) 100%);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 3px 10px rgba(0, 0, 0, 0.22);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
+        color: rgba(246, 250, 255, 0.94);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+        overflow: hidden;
+        animation: agLbgActIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+        transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+      .lbg-th-act::before {
+        content: ""; position: absolute; left: 0; top: 3px; bottom: 3px; width: 2.5px; border-radius: 99px;
+      }
+      .lbg-th-act:hover {
+        transform: translateY(-1px);
+        border-color: rgba(255, 255, 255, 0.34);
+      }
+      @keyframes agLbgActIn {
+        0% { opacity: 0; transform: translateY(5px) scale(0.94); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .lbg-th-act[data-kind="read"]::before { background: #68f0ff; box-shadow: 0 0 8px rgba(104, 240, 255, 0.75); }
+      .lbg-th-act[data-kind="edit"]::before { background: #ff4fa0; box-shadow: 0 0 8px rgba(255, 79, 160, 0.75); }
+      .lbg-th-act[data-kind="write"]::before { background: #ffd86b; box-shadow: 0 0 8px rgba(255, 216, 107, 0.75); }
+      .lbg-th-act[data-kind="cmd"]::before { background: #46f5c0; box-shadow: 0 0 8px rgba(70, 245, 192, 0.75); }
+      .lbg-th-act[data-kind="web"]::before { background: #c084fc; box-shadow: 0 0 8px rgba(192, 132, 252, 0.75); }
+      .lbg-th-act-verb { opacity: 0.66; font-weight: 500; }
+      .lbg-th-act-tgt { font-family: "Consolas", monospace; font-size: 10.5px; font-weight: 700; color: #ffffff; }
+      .lbg-th-item {
+        display: flex; align-items: baseline; gap: 7px;
+        animation: agLbgDialogueLine 0.44s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+      }
+      @keyframes agLbgDialogueLine {
+        0% { opacity: 0; transform: translateY(8px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+      .lbg-th-badge {
+        flex-shrink: 0;
+        font-family: "Consolas", monospace; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
+        color: #ff66b2;
+        text-shadow: 0 0 8px rgba(255, 42, 133, 0.65), 0 1px 4px rgba(0, 0, 0, 0.9);
+      }
+      .lbg-th-text {
+        flex: 1; min-width: 0;
+        font-size: calc(var(--lbg-chat-font, 16px) * 0.96);
+        font-weight: 600;
+        line-height: 1.62;
+        letter-spacing: 0.012em;
+        color: rgba(240, 236, 255, 0.90);
+        white-space: pre-wrap;
+        word-break: break-word;
+        text-shadow:
+          0.8px 1.2px 0 rgba(48, 8, 72, 0.88),
+          1.8px 2.6px 0 rgba(12, 4, 24, 0.84),
+          0 0 12px rgba(0, 245, 255, 0.14);
+      }
+      .lbg-th-key {
+        color: #fff6c8;
+        font-weight: 700;
+        text-shadow:
+          0.8px 1.2px 0 rgba(56, 8, 76, 0.94),
+          1.8px 2.6px 0 rgba(14, 4, 26, 0.90),
+          0 0 12px rgba(255, 214, 102, 0.32);
+      }
+      .lbg-th-code {
+        color: #7ef9ff;
+        font-family: "Consolas", monospace;
+        font-size: 0.90em;
+        font-weight: 700;
+        padding: 0 4px;
+        border-radius: 5px;
+        background: rgba(0, 245, 255, 0.10);
+        border: 1px solid rgba(0, 245, 255, 0.24);
+        text-shadow: 0 0 8px rgba(0, 245, 255, 0.40);
+      }
+      .lbg-th-cursor {
+        display: inline-block; width: 7px; height: 1.02em; vertical-align: -0.14em; margin-left: 4px;
+        border-radius: 2px;
+        background: linear-gradient(180deg, #7ef9ff, #ff2a85);
+        box-shadow: 0 0 10px #00f5ff, 0 0 14px #ff2a85;
+        animation: agLbgCursorBlink 0.78s steps(2) infinite;
+      }
+      @keyframes agLbgCursorBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.08; } }
+
+      /* Living Chaos Engine autonomous FX: neon VHS scan-beam + rising glass embers + Hawaii edge surge */
+      #ag-lbg-scan-beam {
+        position: fixed; left: 0; right: 0; top: -6px; height: 3px; z-index: 0; pointer-events: none;
+        background: linear-gradient(90deg, transparent 5%, rgba(0, 245, 255, 0.55) 30%, rgba(255, 42, 133, 0.65) 55%, rgba(255, 230, 0, 0.45) 80%, transparent 95%);
+        box-shadow: 0 0 18px rgba(0, 245, 255, 0.45), 0 0 28px rgba(255, 42, 133, 0.35);
+        opacity: 0;
+        will-change: transform, opacity;
+      }
+      #ag-lbg-scan-beam.sweep {
+        animation: agLbgScanSweep 1.65s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+      }
+      @keyframes agLbgScanSweep {
+        0% { transform: translateY(0); opacity: 0; }
+        12% { opacity: 0.72; }
+        88% { opacity: 0.55; }
+        100% { transform: translateY(104vh); opacity: 0; }
+      }
+      .ag-lbg-ember {
+        position: fixed; bottom: -10px; border-radius: 50%; pointer-events: none; z-index: 0;
+        will-change: transform, opacity;
+        animation: agLbgEmberRise var(--dur, 4.2s) cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+      }
+      @keyframes agLbgEmberRise {
+        0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0; }
+        18% { opacity: 0.85; }
+        85% { opacity: 0.65; }
+        100% { transform: translate3d(var(--drift, 24px), -48vh, 0) scale(1.15); opacity: 0; }
+      }
+      .lbg-hw-edge.surge {
+        opacity: 1 !important;
+        filter: saturate(1.45) brightness(1.22);
+        transition: filter 1.2s ease, opacity 1.2s ease;
       }
 
-      /* Handcrafted Kinetic Liquid Glass Miami Studio Drawer (draggable + rich GPU animations!) */
+      /* True Dynamic Liquid Glass Miami Studio Drawer (translucent glass + cursor specular light + crisp fonts!) */
       #ag-liquid-bg-studio {
         position: fixed; right: 22px; bottom: 72px; z-index: 2147483000;
-        width: 396px; max-height: calc(100vh - 96px); overflow-y: auto;
-        border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.20);
+        width: 386px; max-height: calc(100vh - 96px); overflow-y: auto;
+        border-radius: 22px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
         background:
-          linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 24%),
-          linear-gradient(155deg, rgba(12, 15, 26, 0.90), rgba(22, 12, 34, 0.90));
+          radial-gradient(240px circle at var(--lbg-mx, 50%) var(--lbg-my, 18%), color-mix(in srgb, var(--hm-c2, #00f5ff) 18%, rgba(255, 255, 255, 0.12)) 0%, transparent 72%),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.03) 26%, rgba(8, 10, 22, 0.12) 100%),
+          linear-gradient(148deg, rgba(14, 18, 34, 0.52) 0%, rgba(26, 12, 42, 0.48) 54%, rgba(10, 24, 38, 0.52) 100%);
         box-shadow:
-          0 26px 68px rgba(0, 0, 0, 0.68),
-          0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 14%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.26);
-        color: #eef2ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-        font-size: 12px !important; padding: 14px; display: none; box-sizing: border-box;
+          0 28px 72px rgba(0, 0, 0, 0.56),
+          0 0 32px color-mix(in srgb, var(--hm-c2, #00f5ff) 16%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.40),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.10);
+        color: #f6f9ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-size: 12.5px !important; padding: 14px; display: none; box-sizing: border-box;
+        contain: layout style paint;
         transition: border-color 0.22s ease, box-shadow 0.22s ease;
       }
       #ag-liquid-bg-studio:hover {
-        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 38%, rgba(255, 255, 255, 0.24));
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, rgba(255, 255, 255, 0.32));
       }
       #ag-liquid-bg-studio.open {
         display: block;
-        backdrop-filter: blur(18px) saturate(1.7); -webkit-backdrop-filter: blur(18px) saturate(1.7);
-        animation: agLbgDrawerIn 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+        backdrop-filter: blur(16px) saturate(1.75); -webkit-backdrop-filter: blur(16px) saturate(1.75);
+        animation: agLbgDrawerIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
       }
       #ag-liquid-bg-studio.dragging {
         cursor: grabbing !important;
-        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.78), 0 0 34px color-mix(in srgb, var(--hm-c1, #ff2a85) 32%, transparent);
+        box-shadow: 0 32px 80px rgba(0, 0, 0, 0.72), 0 0 36px color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent);
       }
       @keyframes agLbgDrawerIn {
         0% { opacity: 0; transform: translateY(14px) scale(0.95); }
@@ -3419,50 +4205,53 @@
         animation: agLbgRipplePop 0.44s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         z-index: 4;
       }
-      #ag-liquid-bg-studio * { box-sizing: border-box; text-shadow: none !important; }
+      #ag-liquid-bg-studio * { box-sizing: border-box; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65) !important; }
       #ag-liquid-bg-studio::-webkit-scrollbar { width: 5px; }
-      #ag-liquid-bg-studio::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; }
+      #ag-liquid-bg-studio::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, color-mix(in srgb, var(--hm-c2, #00f5ff) 55%, transparent), color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, transparent));
+        border-radius: 99px;
+      }
       .lbg-head {
         display: flex; align-items: center; justify-content: space-between;
         margin-bottom: 10px; padding-bottom: 8px; gap: 6px;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
         cursor: grab; user-select: none;
       }
       .lbg-head:active { cursor: grabbing; }
       .lbg-title {
         display: inline-flex; align-items: center; gap: 6px;
-        font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+        font-size: 13px; font-weight: 850; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap;
         background: linear-gradient(90deg, #ffffff, #7ef9ff, #ff66b2);
         -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        text-shadow: none !important;
       }
       .lbg-drag-dots {
-        display: inline-flex; flex-direction: column; gap: 2px; opacity: 0.45;
+        display: inline-flex; flex-direction: column; gap: 2px; opacity: 0.55;
         transition: opacity 0.18s ease, transform 0.18s ease;
       }
-      .lbg-head:hover .lbg-drag-dots { opacity: 0.9; transform: scale(1.1); }
+      .lbg-head:hover .lbg-drag-dots { opacity: 1; transform: scale(1.1); }
       .lbg-drag-dots i { display: block; width: 3px; height: 3px; border-radius: 50%; background: #7ef9ff; }
-      #lbg-reload svg { transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1); }
-      #lbg-reload:hover svg { transform: rotate(180deg); }
       .lbg-tabs {
         display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px;
-        background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.09);
-        padding: 3px; border-radius: 12px; margin-bottom: 11px;
+        background: rgba(8, 12, 24, 0.34); border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        padding: 3px; border-radius: 13px; margin-bottom: 11px;
       }
       .lbg-tabs button {
         position: relative; overflow: hidden;
-        border: none; background: transparent; color: rgba(226, 232, 240, 0.64);
-        padding: 6px 2px; border-radius: 9px; font-size: 10px; font-weight: 600; cursor: pointer;
+        border: none; background: transparent; color: rgba(236, 242, 255, 0.78);
+        padding: 6px 2px; border-radius: 9px; font-size: 10.5px; font-weight: 700; cursor: pointer;
         transition: background-color 0.18s ease, color 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
       }
-      .lbg-tabs button:hover { color: #fff; background: rgba(255, 255, 255, 0.09); transform: translateY(-1px); }
+      .lbg-tabs button:hover { color: #fff; background: rgba(255, 255, 255, 0.12); transform: translateY(-1px); }
       .lbg-tabs button:active { transform: scale(0.92); }
       .lbg-tabs button.active {
-        background: linear-gradient(135deg, rgba(255, 42, 133, 0.36), rgba(0, 224, 255, 0.34));
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.44), rgba(0, 224, 255, 0.40));
         color: #fff;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 3px 12px color-mix(in srgb, var(--hm-c1, #ff2a85) 28%, transparent);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 3px 12px color-mix(in srgb, var(--hm-c1, #ff2a85) 32%, transparent);
         transform: translateY(0) scale(1.02);
       }
-      .lbg-section { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: rgba(196, 214, 245, 0.60); margin: 9px 0 6px; }
+      .lbg-section { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(220, 234, 255, 0.82); margin: 9px 0 6px; }
       .lbg-seg {
         display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
         background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
@@ -3481,29 +4270,47 @@
         background: linear-gradient(135deg, rgba(110, 200, 255, 0.32), rgba(192, 132, 252, 0.24));
         color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 10px rgba(0, 224, 255, 0.18);
       }
-      .lbg-presets, .lbg-toggles { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+      .lbg-presets, .lbg-toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
       .lbg-chip {
         position: relative; overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.055);
-        color: #e2e8f0; border-radius: 10px; padding: 5px 10px; font-size: 11px; font-weight: 500; cursor: pointer;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
-        transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, color 0.16s ease;
+        display: inline-flex; align-items: center; gap: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.03) 55%, rgba(0, 0, 0, 0.12) 100%);
+        color: rgba(226, 234, 255, 0.84); border-radius: 11px; padding: 6px 11px; font-size: 11px; font-weight: 600; cursor: pointer;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+        transition: background 0.18s ease, border-color 0.18s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, color 0.16s ease;
+      }
+      .lbg-chip::before {
+        content: ""; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+        background: rgba(255, 255, 255, 0.24);
+        box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.45);
+        transition: background 0.2s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
       }
       .lbg-chip::after {
         content: ""; position: absolute; inset: 0;
-        background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.18) 50%, transparent 75%);
+        background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
         transform: translateX(-130%); transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none;
       }
       .lbg-chip:hover {
-        background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, rgba(255, 255, 255, 0.30));
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.30), 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 16%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.28);
         transform: translateY(-1.5px) scale(1.02); color: #fff;
       }
       .lbg-chip:hover::after { transform: translateX(130%); }
       .lbg-chip:active { transform: translateY(0) scale(0.93); }
       .lbg-chip.active {
-        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 78%, rgba(255, 255, 255, 0.32));
-        background: linear-gradient(135deg, color-mix(in srgb, var(--hm-c1, #ff2a85) 28%, transparent), color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent));
-        color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 14px color-mix(in srgb, var(--hm-c1, #ff2a85) 26%, transparent);
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 75%, rgba(0, 245, 255, 0.45));
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(0, 0, 0, 0.10) 100%),
+          linear-gradient(135deg, color-mix(in srgb, var(--hm-c1, #ff2a85) 34%, transparent), color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, transparent));
+        color: #fff;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30), 0 0 16px color-mix(in srgb, var(--hm-c1, #ff2a85) 30%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+      }
+      .lbg-chip.active::before {
+        background: #7ef9ff;
+        box-shadow: 0 0 8px #00f5ff, 0 0 14px color-mix(in srgb, var(--hm-c1, #ff2a85) 70%, transparent);
+        transform: scale(1.15);
       }
       .lbg-sound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
       .lbg-sound-card {
@@ -3547,27 +4354,88 @@
       }
       .lbg-slider input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.24); box-shadow: 0 0 14px var(--hm-c2, #00f5ff); }
       .lbg-slider input[type="range"]:active::-webkit-slider-thumb { transform: scale(1.32); }
-      .lbg-media-list { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; margin-bottom: 8px; }
-      .lbg-media-item {
-        display: flex; align-items: center; justify-content: space-between; gap: 6px;
-        padding: 6px 9px; border-radius: 9px; background: rgba(255, 255, 255, 0.045);
-        border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer;
-        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+      .lbg-media-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px;
+        max-height: 176px; overflow-y: auto; padding: 2px 2px 4px 2px; margin-bottom: 10px;
       }
-      .lbg-media-item:hover { background: rgba(255, 255, 255, 0.10); transform: translateX(2px); }
-      .lbg-media-item.active { border-color: rgba(112, 200, 255, 0.72); background: rgba(112, 200, 255, 0.16); }
-      .lbg-media-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+      .lbg-media-tile {
+        position: relative; aspect-ratio: 16 / 10; border-radius: 11px; overflow: hidden;
+        background: rgba(16, 20, 38, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+      }
+      .lbg-media-tile:hover {
+        transform: translateY(-1.5px);
+        border-color: rgba(255, 255, 255, 0.38);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.42), 0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, transparent);
+      }
+      .lbg-media-tile.active {
+        border-color: var(--hm-c2, #00f5ff);
+        box-shadow: 0 0 0 1px var(--hm-c2, #00f5ff), 0 6px 18px rgba(0, 245, 255, 0.28);
+      }
+      .lbg-media-tile img,
+      .lbg-media-tile video {
+        width: 100%; height: 100%; object-fit: cover; display: block;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .lbg-media-tile:hover img,
+      .lbg-media-tile:hover video { transform: scale(1.06); }
+      .lbg-media-tile-add {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+        border: 1px dashed rgba(255, 255, 255, 0.28);
+        color: rgba(242, 248, 255, 0.86); font-size: 10.5px; font-weight: 700;
+      }
+      .lbg-media-tile-add.dragover {
+        border-color: var(--hm-c2, #00f5ff);
+        background: rgba(0, 245, 255, 0.16);
+      }
+      .lbg-media-tile-add .plus {
+        font-size: 18px; line-height: 1; font-weight: 400; color: var(--hm-c2, #00f5ff);
+        text-shadow: 0 0 10px color-mix(in srgb, var(--hm-c2, #00f5ff) 60%, transparent);
+      }
+      .lbg-media-del {
+        position: absolute; top: 4px; right: 4px; z-index: 3;
+        width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.28);
+        background: rgba(12, 14, 24, 0.72); color: #fff; font-size: 11px; line-height: 1;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; opacity: 0; transform: scale(0.85);
+        transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+      }
+      .lbg-media-tile:hover .lbg-media-del { opacity: 1; transform: scale(1); }
+      .lbg-media-del:hover { background: rgba(255, 42, 133, 0.88); border-color: #ff2a85; }
+      .lbg-media-badge {
+        position: absolute; left: 4px; bottom: 4px; z-index: 2;
+        padding: 1px 5px; border-radius: 5px;
+        background: rgba(10, 12, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.18);
+        font-family: "Consolas", monospace; font-size: 8.5px; font-weight: 800; color: #7ef9ff;
+        pointer-events: none;
+      }
+      .lbg-media-check {
+        position: absolute; left: 5px; top: 5px; z-index: 2;
+        width: 8px; height: 8px; border-radius: 50%;
+        background: #00f5ff; box-shadow: 0 0 8px #00f5ff, 0 0 0 2px rgba(10, 14, 26, 0.75);
+        pointer-events: none;
+      }
       .lbg-btn-sm {
         position: relative; overflow: hidden;
-        border: 1px solid rgba(255, 255, 255, 0.15); background: rgba(255, 255, 255, 0.075);
-        color: #f8fbff; border-radius: 9px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(0, 0, 0, 0.12) 100%);
+        color: #f8fbff; border-radius: 10px; padding: 5px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.20);
         display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-        transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
+        transition: background 0.16s ease, border-color 0.16s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.18s ease;
       }
-      .lbg-btn-sm:hover { background: rgba(255, 255, 255, 0.17); border-color: rgba(255, 255, 255, 0.30); transform: translateY(-1px); }
+      .lbg-btn-sm:hover {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%);
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 55%, rgba(255, 255, 255, 0.34));
+        box-shadow: 0 5px 14px rgba(0, 0, 0, 0.30), 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        transform: translateY(-1.5px);
+      }
       .lbg-btn-sm:active { transform: scale(0.92); }
-      .lbg-btn-sm.active-pill { border-color: #46f5c0; background: rgba(70, 245, 192, 0.24); color: #fff; box-shadow: 0 0 12px rgba(70, 245, 192, 0.26); }
+      .lbg-btn-sm.active-pill { border-color: #46f5c0; background: linear-gradient(135deg, rgba(70, 245, 192, 0.28), rgba(0, 224, 255, 0.22)); color: #fff; box-shadow: 0 0 14px rgba(70, 245, 192, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.30); }
       .lbg-btn-sm.upd-ready {
         border-color: #ff2a85;
         background: linear-gradient(135deg, rgba(255, 42, 133, 0.38), rgba(0, 245, 255, 0.32));
@@ -3679,10 +4547,16 @@
         background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14);
         font-size: 11px; line-height: 1.45;
       }
+      .lbg-ost-deck {
+        padding: 9px 10px; border-radius: 13px; margin-bottom: 9px;
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 50%, rgba(0, 0, 0, 0.08) 100%),
+          linear-gradient(135deg, rgba(255, 42, 133, 0.18), rgba(0, 224, 255, 0.14));
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.18));
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      }
       .lbg-ost-bar {
-        display: flex; align-items: center; gap: 6px; padding: 8px; border-radius: 12px;
-        background: linear-gradient(135deg, rgba(255, 42, 133, 0.16), rgba(0, 224, 255, 0.14));
-        border: 1px solid rgba(255, 255, 255, 0.16); margin-bottom: 8px;
+        display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
       }
       .lbg-ost-title { flex: 1; font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .lbg-ost-list {
@@ -3717,6 +4591,301 @@
         pointer-events: none; opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease;
       }
       #ag-lbg-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+      /* === 1. DRAG-AND-DROP MAGNETIC GLOW ON BUBBLE, MINI-PLAYER & OST DECK === */
+      #ag-liquid-bg-fab.dragover,
+      #ag-lbg-mini-player.dragover,
+      .lbg-ost-deck.dragover {
+        border-color: #00f5ff !important;
+        box-shadow:
+          0 0 24px rgba(0, 245, 255, 0.58),
+          0 0 38px rgba(255, 42, 133, 0.42),
+          inset 0 0 16px rgba(0, 245, 255, 0.24) !important;
+        transform: scale(1.06) !important;
+      }
+
+      /* === 2. LIVING 24-BAND AUDIO-REACTIVE BOTTOM EDGE SPECTRUM (Only visible while OST plays!) === */
+      #ag-lbg-audio-edge {
+        position: fixed; left: 0; right: 0; bottom: 0; height: 22px; z-index: 2147482790;
+        pointer-events: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 3px;
+        padding: 0 10px;
+        opacity: 0; transition: opacity 0.45s ease;
+      }
+      #ag-lbg-audio-edge.active { opacity: 0.78; }
+      #ag-lbg-audio-edge::before {
+        content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+        background: linear-gradient(90deg, transparent, #ff2a85, #c026d3, #00f5ff, #ffe600, transparent);
+        box-shadow: 0 0 calc(8px + var(--lbg-bass, 0) * 16px) rgba(0, 245, 255, 0.55);
+      }
+      .lbg-ae-bar {
+        flex: 1; height: 20px; border-radius: 99px 99px 0 0;
+        transform-origin: bottom center; transform: scaleY(0.08);
+        background: linear-gradient(180deg, rgba(255, 230, 0, 0.85) 0%, rgba(0, 245, 255, 0.78) 45%, rgba(255, 42, 133, 0.72) 100%);
+        opacity: 0.55; will-change: transform;
+        transition: transform 0.055s linear;
+      }
+
+      /* === 3. CODE-COPY NEON GLASS FLASH + ULTRA-THIN CHAT SCROLL PROGRESS LASER === */
+      html.ag-lbg-enabled .md-code-surface.ag-lbg-copy-flash,
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"].ag-lbg-copy-flash {
+        border-color: #7ef9ff !important;
+        box-shadow:
+          0 0 26px rgba(0, 245, 255, 0.52),
+          0 0 42px rgba(255, 42, 133, 0.34),
+          inset 0 0 24px rgba(126, 249, 255, 0.22) !important;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease !important;
+      }
+      #ag-lbg-scroll-progress {
+        position: fixed; top: 0; left: 0; width: 0; height: 2px; z-index: 2147482780;
+        pointer-events: none; opacity: 0;
+        transition: opacity 0.25s ease, left 0.18s ease, width 0.18s ease, top 0.18s ease;
+      }
+      #ag-lbg-scroll-progress.visible { opacity: 0.92; }
+      #ag-lbg-scroll-progress-bar {
+        width: 100%; height: 100%;
+        transform-origin: left center; transform: scaleX(0);
+        background: linear-gradient(90deg, #ff2a85 0%, #c026d3 38%, #00f5ff 80%, #ffe600 100%);
+        box-shadow: 0 0 10px rgba(0, 245, 255, 0.65), 0 0 16px rgba(255, 42, 133, 0.45);
+        will-change: transform;
+      }
+
+      /* === 4. MIAMI CYCLE AUTO TIME-OF-DAY ATMOSPHERE LAYER (Pure GPU radial tint!) === */
+      #ag-lbg-cycle-tint {
+        position: absolute; inset: 0; pointer-events: none;
+        opacity: 0; transition: opacity 1.1s ease, background 1.4s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-miami-cycle #ag-lbg-cycle-tint { opacity: 1; }
+
+      /* === 5. COMPOSER ENTER SEND-PULSE (180ms glass rim wave) === */
+      html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-send-pulse {
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 85%, #fff) !important;
+        box-shadow:
+          0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 46%, transparent),
+          0 0 42px color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent),
+          inset 0 0 18px color-mix(in srgb, var(--hm-c2, #00f5ff) 20%, transparent) !important;
+        transition: box-shadow 0.18s ease, border-color 0.18s ease !important;
+      }
+
+      /* === 6. CUSTOM THIN NEON MIAMI SCROLLBARS (Chat, Sidebar & Code Blocks) === */
+      html.ag-lbg-enabled [data-testid="autoscroll-viewport"]::-webkit-scrollbar,
+      html.ag-lbg-enabled [data-testid="conversation-list-sidebar"]::-webkit-scrollbar,
+      html.ag-lbg-enabled .md-code-surface ::-webkit-scrollbar {
+        width: 5px;
+        height: 5px;
+      }
+      html.ag-lbg-enabled [data-testid="autoscroll-viewport"]::-webkit-scrollbar-track,
+      html.ag-lbg-enabled [data-testid="conversation-list-sidebar"]::-webkit-scrollbar-track,
+      html.ag-lbg-enabled .md-code-surface ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      html.ag-lbg-enabled [data-testid="autoscroll-viewport"]::-webkit-scrollbar-thumb,
+      html.ag-lbg-enabled [data-testid="conversation-list-sidebar"]::-webkit-scrollbar-thumb,
+      html.ag-lbg-enabled .md-code-surface ::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--hm-c2, #00f5ff) 62%, transparent), color-mix(in srgb, var(--hm-c1, #ff2a85) 62%, transparent));
+      }
+      html.ag-lbg-enabled [data-testid="autoscroll-viewport"]::-webkit-scrollbar-thumb:hover,
+      html.ag-lbg-enabled [data-testid="conversation-list-sidebar"]::-webkit-scrollbar-thumb:hover,
+      html.ag-lbg-enabled .md-code-surface ::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(180deg, var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85));
+      }
+      html.ag-lbg-enabled [data-testid="overlay-scrollbar-thumb"] {
+        background: linear-gradient(180deg, color-mix(in srgb, var(--hm-c2, #00f5ff) 70%, transparent), color-mix(in srgb, var(--hm-c1, #ff2a85) 70%, transparent)) !important;
+        box-shadow: 0 0 8px color-mix(in srgb, var(--hm-c2, #00f5ff) 40%, transparent) !important;
+      }
+
+      /* === 7. HOTLINE MIAMI SIDEBAR BOOKMARKS / TAGS (zero width when idle so native Antigravity icons never crowd!) === */
+      /* Prevent sidebar conversation title text from bleeding underneath right-side hover action icons (archive/unpin/menu) while keeping pure transparent glass! */
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"]:hover .truncate,
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"]:hover [class*="truncate"] {
+        -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 76px), transparent calc(100% - 48px));
+        mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 76px), transparent calc(100% - 48px));
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"] svg {
+        color: color-mix(in srgb, var(--hm-c2, #00f5ff) 82%, #ffffff) !important;
+        filter: drop-shadow(0 0 4px color-mix(in srgb, var(--hm-c2, #00f5ff) 42%, transparent)) !important;
+        flex-shrink: 0 !important;
+      }
+      .lbg-chat-tag-btn {
+        position: relative; z-index: 5; flex-shrink: 0;
+        display: inline-flex; align-items: center; justify-content: center;
+        height: 17px; width: 0; min-width: 0; padding: 0; margin-right: 0;
+        overflow: hidden;
+        border-radius: 6px; border: 0 solid rgba(255, 255, 255, 0.18);
+        background: rgba(12, 16, 28, 0.48) !important;
+        color: rgba(226, 236, 255, 0.78);
+        font-family: "Consolas", monospace; font-size: 9px; font-weight: 800; letter-spacing: 0.05em;
+        cursor: pointer; opacity: 0; pointer-events: none;
+        transition: opacity 0.16s ease, width 0.16s ease, min-width 0.16s ease, padding 0.16s ease, margin 0.16s ease, transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.16s ease, box-shadow 0.16s ease;
+      }
+      [data-testid="conversation-row-sidebar"]:hover .lbg-chat-tag-btn,
+      .lbg-chat-tag-btn.has-tag {
+        width: auto; min-width: 17px; padding: 0 5px; margin-right: 4px;
+        border-width: 1px;
+        opacity: 1 !important; pointer-events: auto;
+      }
+      .lbg-chat-tag-btn:hover { transform: scale(1.1); color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+      .lbg-chat-tag-btn:active { transform: scale(0.9); }
+      .lbg-chat-tag-btn[data-tag="hot"] {
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.45), rgba(255, 118, 44, 0.36)) !important;
+        border-color: #ff2a85 !important; color: #fff !important;
+        box-shadow: 0 0 10px rgba(255, 42, 133, 0.55) !important;
+      }
+      .lbg-chat-tag-btn[data-tag="vip"] {
+        background: linear-gradient(135deg, rgba(255, 206, 56, 0.45), rgba(255, 136, 48, 0.36)) !important;
+        border-color: #ffd84d !important; color: #fffbe6 !important;
+        box-shadow: 0 0 10px rgba(255, 206, 56, 0.50) !important;
+      }
+      .lbg-chat-tag-btn[data-tag="dev"] {
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.38), rgba(99, 102, 241, 0.38)) !important;
+        border-color: #00f5ff !important; color: #e6ffff !important;
+        box-shadow: 0 0 10px rgba(0, 245, 255, 0.48) !important;
+      }
+      .lbg-chat-tag-btn[data-tag="ok"] {
+        background: linear-gradient(135deg, rgba(52, 211, 153, 0.38), rgba(16, 185, 129, 0.32)) !important;
+        border-color: #34d399 !important; color: #ecfdf5 !important;
+        box-shadow: 0 0 10px rgba(52, 211, 153, 0.45) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"][data-lbg-tag="hot"] {
+        border-color: rgba(255, 42, 133, 0.65) !important;
+        box-shadow: inset 3px 0 0 #ff2a85, 0 0 12px rgba(255, 42, 133, 0.22) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"][data-lbg-tag="vip"] {
+        border-color: rgba(255, 216, 77, 0.65) !important;
+        box-shadow: inset 3px 0 0 #ffd84d, 0 0 12px rgba(255, 216, 77, 0.22) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"][data-lbg-tag="dev"] {
+        border-color: rgba(0, 245, 255, 0.60) !important;
+        box-shadow: inset 3px 0 0 #00f5ff, 0 0 12px rgba(0, 245, 255, 0.20) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"][data-lbg-tag="ok"] {
+        border-color: rgba(52, 211, 153, 0.60) !important;
+        box-shadow: inset 3px 0 0 #34d399, 0 0 12px rgba(52, 211, 153, 0.20) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"][data-lbg-tag="custom"] {
+        border-color: color-mix(in srgb, var(--lbg-custom-tag, #ff2a85) 64%, transparent) !important;
+        box-shadow: inset 3px 0 0 var(--lbg-custom-tag, #ff2a85), 0 0 12px color-mix(in srgb, var(--lbg-custom-tag, #ff2a85) 24%, transparent) !important;
+      }
+      html.ag-lbg-enabled [data-testid="conversation-row-sidebar"].lbg-filter-hidden {
+        display: none !important;
+      }
+
+      /* === 8. SIDEBAR MISSION FILTER BAR & CUSTOM TAG POPOVER === */
+      #ag-lbg-tag-filter {
+        position: relative; z-index: 7;
+        display: flex; align-items: center; gap: 3px; flex-wrap: nowrap;
+        margin: 6px 8px 6px 8px; padding: 3px 4px; border-radius: 10px;
+        background: linear-gradient(135deg, rgba(24, 18, 42, 0.72), rgba(34, 16, 48, 0.68));
+        border: 1px solid rgba(255, 255, 255, 0.13);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      }
+      #ag-lbg-tag-filter button {
+        flex: 1; min-width: 0; height: 19px; padding: 0 3px; border-radius: 7px;
+        border: 1px solid transparent; background: transparent;
+        color: rgba(226, 236, 255, 0.66);
+        font-family: "Consolas", monospace; font-size: 9px; font-weight: 800; letter-spacing: 0.04em;
+        cursor: pointer; transition: all 0.15s ease;
+      }
+      #ag-lbg-tag-filter button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+      #ag-lbg-tag-filter button.active {
+        color: #fff; background: linear-gradient(135deg, rgba(255, 42, 133, 0.36), rgba(0, 245, 255, 0.28));
+        border-color: rgba(0, 245, 255, 0.45); box-shadow: 0 0 10px rgba(255, 42, 133, 0.28);
+      }
+      #ag-lbg-tag-editor {
+        position: fixed; z-index: 2147483100; width: 210px; padding: 10px; border-radius: 14px;
+        background: linear-gradient(145deg, rgba(16, 20, 38, 0.78), rgba(32, 14, 48, 0.82));
+        backdrop-filter: blur(22px) saturate(1.9);
+        border: 1px solid rgba(0, 245, 255, 0.34);
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62), 0 0 20px rgba(255, 42, 133, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        color: #f4f7ff; font-family: system-ui, -apple-system, sans-serif;
+      }
+      #ag-lbg-tag-editor input {
+        width: 100%; box-sizing: border-box; padding: 5px 8px; border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(8, 12, 24, 0.62);
+        color: #fff; font-family: "Consolas", monospace; font-size: 11px; font-weight: 700;
+        outline: none; margin-bottom: 8px; text-transform: uppercase;
+      }
+      #ag-lbg-tag-editor input:focus { border-color: #00f5ff; box-shadow: 0 0 10px rgba(0, 245, 255, 0.32); }
+      .lbg-te-colors { display: flex; gap: 6px; margin-bottom: 8px; justify-content: space-between; }
+      .lbg-te-dot {
+        width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+        transition: transform 0.14s ease, border-color 0.14s ease;
+      }
+      .lbg-te-dot:hover { transform: scale(1.14); }
+      .lbg-te-dot.active { border-color: #ffffff; transform: scale(1.16); }
+      .lbg-te-actions { display: flex; gap: 6px; }
+      .lbg-te-actions button {
+        flex: 1; padding: 5px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 10.5px; font-weight: 700; cursor: pointer;
+      }
+      .lbg-te-actions button.save {
+        background: linear-gradient(135deg, rgba(255, 42, 133, 0.55), rgba(0, 245, 255, 0.45));
+        border-color: rgba(0, 245, 255, 0.55);
+      }
+
+      /* === 9. AFK NIGHT DRIFT + 50 BLESSINGS ANSWERING MACHINE + CODE GLASS GLINT + BEAT RIM PULSE === */
+      html.ag-lbg-enabled.ag-lbg-afk-drift #ag-lbg-base {
+        filter: saturate(1.18) brightness(0.88);
+        transition: filter 1.2s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-afk-drift #ag-liquid-bg-studio:not(:hover),
+      html.ag-lbg-enabled.ag-lbg-afk-drift #ag-lbg-mini-player:not(:hover) {
+        opacity: 0.72;
+        transition: opacity 0.9s ease;
+      }
+      #ag-liquid-bg-fab.hm-fab-sassy {
+        animation: agLbgFabSassy 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+      }
+      @keyframes agLbgFabSassy {
+        0% { transform: rotate(0deg) scale(1); }
+        30% { transform: rotate(-9deg) scale(1.07); }
+        65% { transform: rotate(6deg) scale(1.03); }
+        100% { transform: rotate(0deg) scale(1); }
+      }
+      #ag-lbg-answering {
+        position: fixed; right: 22px; bottom: 82px; z-index: 2147482755;
+        max-width: 310px; padding: 9px 13px; border-radius: 14px;
+        background: linear-gradient(140deg, rgba(16, 18, 36, 0.74), rgba(34, 12, 46, 0.78));
+        backdrop-filter: blur(22px) saturate(1.9);
+        -webkit-backdrop-filter: blur(22px) saturate(1.9);
+        border: 1px solid rgba(255, 42, 133, 0.44);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 22px rgba(255, 42, 133, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        color: #f4f7ff; cursor: pointer;
+        opacity: 0; pointer-events: none; transform: translate3d(20px, 8px, 0) scale(0.95);
+        transition: opacity 0.28s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      #ag-lbg-answering.visible {
+        opacity: 1; pointer-events: auto; transform: translate3d(0, 0, 0) scale(1);
+      }
+      .lbg-am-head {
+        display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
+        font-family: "Consolas", monospace; font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em;
+        color: #ff66b2;
+      }
+      .lbg-am-rec {
+        width: 7px; height: 7px; border-radius: 50%; background: #ff2a55;
+        box-shadow: 0 0 10px #ff2a55;
+        animation: agLbgCursorBlink 1s steps(2) infinite;
+      }
+      .lbg-am-body {
+        font-size: 11.5px; line-height: 1.42; color: rgba(242, 246, 255, 0.92);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+      }
+      html.ag-lbg-enabled.ag-lbg-code-glint .md-code-surface,
+      html.ag-lbg-enabled.ag-lbg-code-glint [data-ag-lbg-code-card="1"],
+      html.ag-lbg-enabled.ag-lbg-code-glint [data-ag-lbg-diff-card="1"] {
+        position: relative;
+        background-image: radial-gradient(240px circle at var(--lbg-cx, -999px) var(--lbg-cy, -999px), rgba(126, 249, 255, 0.11), rgba(255, 42, 133, 0.04) 45%, transparent 72%) !important;
+      }
+      html.ag-lbg-enabled #ag-lbg-scroll-progress {
+        filter: brightness(calc(1 + var(--lbg-beat, 0) * 0.28));
+      }
+      html.ag-lbg-enabled .ag-lbg-composer-card {
+        box-shadow:
+          0 8px 28px rgba(0, 0, 0, 0.34),
+          0 0 calc(16px + var(--lbg-beat, 0) * 14px) color-mix(in srgb, var(--hm-c2, #00f5ff) calc(18% + var(--lbg-beat, 0) * 20%), transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -3737,6 +4906,13 @@
           <div class="ag-lbg-orb ag-lbg-orb-2"></div>
           <div class="ag-lbg-orb ag-lbg-orb-3"></div>
         </div>
+        <div id="ag-lbg-hawaii-edges">
+          <div class="lbg-hw-edge lbg-hw-top"></div>
+          <div class="lbg-hw-edge lbg-hw-bottom"></div>
+          <div class="lbg-hw-edge lbg-hw-left"></div>
+          <div class="lbg-hw-edge lbg-hw-right"></div>
+        </div>
+        <div id="ag-lbg-cycle-tint"></div>
         <canvas id="${FLUID_CANVAS_ID}"></canvas>
         <div id="ag-lbg-sheen"></div>
         <div id="ag-lbg-scrim"></div>
@@ -3753,6 +4929,18 @@
       const fx = document.createElement('div');
       fx.id = FX_LAYER_ID;
       document.body.appendChild(fx);
+    }
+    if (!document.getElementById('ag-lbg-audio-edge')) {
+      const ae = document.createElement('div');
+      ae.id = 'ag-lbg-audio-edge';
+      ae.innerHTML = Array.from({ length: 24 }, () => '<span class="lbg-ae-bar"></span>').join('');
+      document.body.appendChild(ae);
+    }
+    if (!document.getElementById('ag-lbg-scroll-progress')) {
+      const sp = document.createElement('div');
+      sp.id = 'ag-lbg-scroll-progress';
+      sp.innerHTML = '<div id="ag-lbg-scroll-progress-bar"></div>';
+      document.body.appendChild(sp);
     }
     return root;
   }
@@ -3821,17 +5009,21 @@
     if (!(el instanceof HTMLElement)) return;
     const rawTxt = (el.textContent || '').trim();
     if (!rawTxt) return;
+    const hasRich = Boolean(el.querySelector('a, code, svg, img, button, strong, b, em, span:not(.ag-lbg-h3d)'));
     const existing = el.querySelector(':scope > .ag-lbg-h3d');
     if (existing) {
-      if (existing.getAttribute('data-text') !== rawTxt) {
+      existing.classList.toggle('ag-lbg-h3d-rich', hasRich);
+      if (!hasRich && existing.getAttribute('data-text') !== rawTxt) {
         existing.setAttribute('data-text', rawTxt);
+      } else if (hasRich && existing.hasAttribute('data-text')) {
+        existing.removeAttribute('data-text');
       }
       return;
     }
     // Wrap children inside .ag-lbg-h3d so text moves in true 3D Z-space while outer heading's laser underline stays rock-steady!
     const wrap = document.createElement('span');
-    wrap.className = 'ag-lbg-h3d';
-    wrap.setAttribute('data-text', rawTxt);
+    wrap.className = hasRich ? 'ag-lbg-h3d ag-lbg-h3d-rich' : 'ag-lbg-h3d';
+    if (!hasRich) wrap.setAttribute('data-text', rawTxt);
     while (el.firstChild) {
       wrap.appendChild(el.firstChild);
     }
@@ -3925,6 +5117,7 @@
     } else if (curWorkedCount > hmKnownWorkedCount) {
       hmKnownWorkedCount = curWorkedCount;
       triggerStageClear(latestWorkedText || 'FLOOR CLEARED');
+      setTimeout(() => { void pollUsageOnce(true); }, 900);
     } else if (curWorkedCount < hmKnownWorkedCount) {
       hmKnownWorkedCount = curWorkedCount;
     }
@@ -3974,16 +5167,28 @@
 
     const cs = window.getComputedStyle(el);
     const z = parseInt(cs.zIndex, 10);
-    const isFloating = cs.position === 'fixed' || cs.position === 'absolute' || (!Number.isNaN(z) && z >= 20);
+    let isFloating = cs.position === 'fixed' || cs.position === 'absolute' || (!Number.isNaN(z) && z >= 20);
+    if (!isFloating) {
+      // Also catch static inner cards mounted inside Radix/FloatingUI/fixed portal wrappers
+      if (el.closest('[data-radix-popper-content-wrapper], [data-floating-ui-portal], [role="tooltip"], [role="menu"], [role="listbox"]')) {
+        isFloating = true;
+      } else if (el.parentElement && el.parentElement !== document.body) {
+        const pcs = window.getComputedStyle(el.parentElement);
+        const pz = parseInt(pcs.zIndex, 10);
+        if (pcs.position === 'fixed' || pcs.position === 'absolute' || (!Number.isNaN(pz) && pz >= 20)) {
+          isFloating = true;
+        }
+      }
+    }
     if (!isFloating) return;
 
     const rad = parseFloat(cs.borderTopLeftRadius || '0');
     if (rad < 6) return;
 
     const parsed = parseRgba(cs.backgroundColor);
-    if (!parsed || parsed.a < 0.55) return;
+    if (!parsed || parsed.a < 0.35) return;
     const lum = parsed.r * 0.299 + parsed.g * 0.587 + parsed.b * 0.114;
-    if (lum > 110) return;
+    if (lum > 115) return;
 
     el.setAttribute('data-ag-lbg-popover', '1');
   }
@@ -4037,6 +5242,20 @@
       cachedSidebarRoot = sidebarScope;
     }
     const queryRoot = sidebarScope || document;
+    // Match "+ New Conversation" reliably whether it's a <button>, <a>, or interactive <div> (even with shortcut hints or outside <aside>)
+    if (!document.querySelector('[data-ag-lbg-newconv="1"]')) {
+      const ncCandidates = document.querySelectorAll('button, a, [role="button"], div[tabindex], div[class*="cursor-pointer"]');
+      for (const b of ncCandidates) {
+        if (!(b instanceof HTMLElement)) continue;
+        const r = b.getBoundingClientRect();
+        if (r.width < 110 || r.width > 340 || r.height < 24 || r.height > 56 || r.left > 240 || r.top > 180) continue;
+        const t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+        if (/new conversation/i.test(t) && t.length <= 36) {
+          b.setAttribute('data-ag-lbg-newconv', '1');
+          break;
+        }
+      }
+    }
 
     const textEls = queryRoot.querySelectorAll('div, span, p, h2, h3, h4, button');
     for (const el of textEls) {
@@ -4099,15 +5318,19 @@
       chatsY !== null ? { kind: 'chats', y: chatsY } : null,
     ].filter(Boolean).sort((a, b) => a.y - b.y);
 
-    if (markers.length === 0) return;
+    // Continue even when all section headers scrolled above the viewport so deep conversation rows stay styled as 'chats'
 
-    const classifyY = (y) => {
+    const classifyY = (y, isConvRow = false) => {
       let chosen = null;
       for (const m of markers) {
         if (y > m.y + 8) chosen = m.kind;
       }
-      if (!chosen && pinnedY === null && markers.length > 0 && y < markers[0].y - 4) {
-        chosen = 'pinned';
+      // If all section headers scrolled above the viewport, deep-scrolled conversation rows belong to 'chats' (never hijack top nav as 'pinned'!)
+      if (!chosen && isConvRow) {
+        if (markers.length === 0) return 'chats';
+        if (pinnedY === null && markers[0].kind === 'projects' && y < markers[0].y - 4) return 'pinned';
+        if (pinnedY === null && markers[0].kind === 'chats' && y < markers[0].y - 4) return 'pinned';
+        return 'chats';
       }
       return chosen;
     };
@@ -4140,7 +5363,12 @@
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 140) continue;
       const lower = txt.toLowerCase();
-      if (lower === 'pinned' || lower === 'pinned conversations' || lower === 'projects' || lower === 'conversations' || lower === 'no conversations yet' || lower === 'settings' || lower.includes('new conversation')) {
+      if (
+        lower === 'pinned' || lower === 'pinned conversations' || lower === 'projects' ||
+        lower === 'conversations' || lower === 'no conversations yet' || lower === 'settings' ||
+        lower === 'automations' || lower === 'plugins' || lower === 'liquid glass miami' ||
+        lower === 'marketplace' || lower.includes('new conversation')
+      ) {
         continue;
       }
 
@@ -4162,7 +5390,8 @@
         if (hasFullChild) continue;
       }
 
-      const kind = classifyY(rect.top);
+      const isConvRow = Boolean(el.matches('[data-testid="conversation-row-sidebar"]') || el.closest('[data-testid="conversation-row-sidebar"]'));
+      const kind = classifyY(rect.top, isConvRow);
       if (!kind) continue;
 
       // If this is an inner title button/div inside a full conversation row (that also holds "2h" / action icons),
@@ -4215,6 +5444,226 @@
         el.style.removeProperty('animation-delay');
       }
     });
+    syncSidebarChatTags();
+  }
+
+  // --- Hotline Miami Sidebar Bookmarks / Tags (saved by data-cascade-id in config.chatTags) ---
+  const CHAT_TAG_ORDER = ['', 'hot', 'vip', 'dev', 'ok'];
+  const CHAT_TAG_META = {
+    hot: { label: 'HOT', title: 'Hotline Mark: HOT (click to cycle)' },
+    vip: { label: 'VIP', title: 'Hotline Mark: VIP (click to cycle)' },
+    dev: { label: 'DEV', title: 'Hotline Mark: DEV (click to cycle)' },
+    ok:  { label: 'OK',  title: 'Hotline Mark: DONE (click to clear)' },
+  };
+
+  function cycleChatTag(cascadeId) {
+    if (!cascadeId) return;
+    const cfg = (currentState && currentState.config) || {};
+    const tags = { ...(cfg.chatTags && typeof cfg.chatTags === 'object' ? cfg.chatTags : {}) };
+    const cur = String(tags[cascadeId] || '');
+    const next = CHAT_TAG_ORDER[(CHAT_TAG_ORDER.indexOf(cur) + 1) % CHAT_TAG_ORDER.length];
+    if (next) tags[cascadeId] = next;
+    else delete tags[cascadeId];
+    playKeySound('ui');
+    void savePatch({ chatTags: tags }, true).then(() => syncSidebarChatTags());
+    showToast(next ? `Метка: ${CHAT_TAG_META[next].label}` : 'Метка снята');
+  }
+
+  let activeSidebarTagFilter = 'all';
+  const CUSTOM_TAG_COLORS = ['#ff2a85', '#ffd84d', '#00f5ff', '#34d399', '#a855f7', '#fb923c'];
+
+  function openCustomTagEditor(cid, anchorEl) {
+    const existing = document.getElementById('ag-lbg-tag-editor');
+    if (existing) existing.remove();
+    const cfg = currentState && currentState.config;
+    const customMap = (cfg && cfg.chatCustomTags && typeof cfg.chatCustomTags === 'object') ? cfg.chatCustomTags : {};
+    const cur = customMap[cid] || { label: '', color: CUSTOM_TAG_COLORS[0] };
+    let pickedColor = cur.color || CUSTOM_TAG_COLORS[0];
+
+    const ed = document.createElement('div');
+    ed.id = 'ag-lbg-tag-editor';
+    const r = anchorEl.getBoundingClientRect();
+    ed.style.left = `${Math.min(window.innerWidth - 224, Math.max(12, r.right + 8))}px`;
+    ed.style.top = `${Math.min(window.innerHeight - 140, Math.max(12, r.top - 10))}px`;
+    ed.innerHTML = `
+      <input type="text" id="lbg-te-input" maxlength="6" placeholder="СВОЯ МЕТКА (ДО 6)" value="${escHtml(cur.label || '')}" />
+      <div class="lbg-te-colors">
+        ${CUSTOM_TAG_COLORS.map((c) => `<button type="button" class="lbg-te-dot ${c === pickedColor ? 'active' : ''}" data-c="${c}" style="background:${c};box-shadow:0 0 10px ${c}88;"></button>`).join('')}
+      </div>
+      <div class="lbg-te-actions">
+        <button type="button" id="lbg-te-clear">Сброс</button>
+        <button type="button" class="save" id="lbg-te-save">OK</button>
+      </div>
+    `;
+    document.body.appendChild(ed);
+    const inp = ed.querySelector('#lbg-te-input');
+    setTimeout(() => inp && inp.focus(), 10);
+
+    ed.querySelectorAll('.lbg-te-dot').forEach((d) => {
+      d.addEventListener('click', () => {
+        pickedColor = d.getAttribute('data-c') || CUSTOM_TAG_COLORS[0];
+        ed.querySelectorAll('.lbg-te-dot').forEach((x) => x.classList.toggle('active', x === d));
+      });
+    });
+
+    const closeEd = () => {
+      ed.remove();
+      document.removeEventListener('pointerdown', onOutside, true);
+    };
+    const onOutside = (e) => {
+      if (e.target instanceof Node && !ed.contains(e.target)) closeEd();
+    };
+    setTimeout(() => document.addEventListener('pointerdown', onOutside, true), 20);
+
+    const saveCustom = () => {
+      const label = String((inp && inp.value) || '').trim().toUpperCase().slice(0, 6);
+      const nextTags = { ...((cfg && cfg.chatTags) || {}) };
+      const nextCustom = { ...customMap };
+      if (label) {
+        nextTags[cid] = 'custom';
+        nextCustom[cid] = { label, color: pickedColor };
+      } else {
+        delete nextTags[cid];
+        delete nextCustom[cid];
+      }
+      playKeySound('ui');
+      void savePatch({ chatTags: nextTags, chatCustomTags: nextCustom }, true).then(() => syncSidebarChatTags());
+      closeEd();
+    };
+    ed.querySelector('#lbg-te-save')?.addEventListener('click', saveCustom);
+    inp?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); saveCustom(); }
+      if (e.key === 'Escape') { e.preventDefault(); closeEd(); }
+    });
+    ed.querySelector('#lbg-te-clear')?.addEventListener('click', () => {
+      const nextTags = { ...((cfg && cfg.chatTags) || {}) };
+      const nextCustom = { ...customMap };
+      delete nextTags[cid];
+      delete nextCustom[cid];
+      playKeySound('ui');
+      void savePatch({ chatTags: nextTags, chatCustomTags: nextCustom }, true).then(() => syncSidebarChatTags());
+      closeEd();
+    });
+  }
+
+  function ensureSidebarFilterBar(firstRow) {
+    const cfg = currentState && currentState.config;
+    const existing = document.getElementById('ag-lbg-tag-filter');
+    if (!cfg || !cfg.enabled || cfg.sidebarTagsEnabled === false) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!firstRow || !firstRow.parentElement) return;
+    let bar = existing;
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'ag-lbg-tag-filter';
+      bar.innerHTML = ['all', 'hot', 'vip', 'dev', 'ok'].map((k) => (
+        `<button type="button" data-f="${k}" class="${activeSidebarTagFilter === k ? 'active' : ''}">${k.toUpperCase()}</button>`
+      )).join('');
+      bar.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          playKeySound('ui');
+          const fk = b.getAttribute('data-f') || 'all';
+          activeSidebarTagFilter = (activeSidebarTagFilter === fk && fk !== 'all') ? 'all' : fk;
+          bar.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x.getAttribute('data-f') === activeSidebarTagFilter));
+          syncSidebarChatTags();
+        });
+      });
+    }
+    const anchor = firstRow.closest('[data-testid="pinned-section-header"]') || firstRow.parentElement;
+    if (anchor && anchor.parentElement && bar.parentElement !== anchor.parentElement) {
+      anchor.parentElement.insertBefore(bar, anchor);
+    }
+  }
+
+  function syncSidebarChatTags() {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled) return;
+    const enabled = cfg.sidebarTagsEnabled !== false;
+    const tags = (cfg.chatTags && typeof cfg.chatTags === 'object') ? cfg.chatTags : {};
+    const customMap = (cfg.chatCustomTags && typeof cfg.chatCustomTags === 'object') ? cfg.chatCustomTags : {};
+    const rows = document.querySelectorAll('[data-testid="conversation-row-sidebar"][data-cascade-id]');
+    if (!enabled) {
+      activeSidebarTagFilter = 'all';
+      document.getElementById('ag-lbg-tag-filter')?.remove();
+      for (const row of rows) {
+        row.removeAttribute('data-lbg-tag');
+        row.classList.remove('lbg-filter-hidden');
+        row.querySelector(':scope > .lbg-chat-tag-btn')?.remove();
+      }
+      return;
+    }
+    if (rows.length > 0) ensureSidebarFilterBar(rows[0]);
+    for (const row of rows) {
+      if (!(row instanceof HTMLElement)) continue;
+      const cid = row.getAttribute('data-cascade-id');
+      if (!cid) continue;
+      const tag = String(tags[cid] || '');
+      const custom = tag === 'custom' ? customMap[cid] : null;
+      if (custom && custom.label) {
+        row.setAttribute('data-lbg-tag', 'custom');
+        row.style.setProperty('--lbg-custom-tag', custom.color || '#ff2a85');
+      } else if (tag && CHAT_TAG_META[tag]) {
+        row.setAttribute('data-lbg-tag', tag);
+        row.style.removeProperty('--lbg-custom-tag');
+      } else {
+        row.removeAttribute('data-lbg-tag');
+        row.style.removeProperty('--lbg-custom-tag');
+      }
+
+      const matchesFilter = activeSidebarTagFilter === 'all' || tag === activeSidebarTagFilter;
+      row.classList.toggle('lbg-filter-hidden', !matchesFilter);
+
+      let btn = row.querySelector(':scope > .lbg-chat-tag-btn');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lbg-chat-tag-btn';
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('mousedown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          cycleChatTag(cid);
+        });
+        btn.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openCustomTagEditor(cid, btn);
+        });
+        row.insertBefore(btn, row.firstChild);
+      }
+      if (custom && custom.label) {
+        btn.classList.add('has-tag');
+        btn.setAttribute('data-tag', 'custom');
+        btn.style.background = `${custom.color || '#ff2a85'}55`;
+        btn.style.borderColor = custom.color || '#ff2a85';
+        btn.style.color = '#ffffff';
+        btn.style.boxShadow = `0 0 10px ${custom.color || '#ff2a85'}77`;
+        btn.textContent = custom.label;
+        btn.title = `${custom.label} (ПКМ — изменить)`;
+      } else if (tag && CHAT_TAG_META[tag]) {
+        btn.classList.add('has-tag');
+        btn.setAttribute('data-tag', tag);
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.boxShadow = '';
+        btn.textContent = CHAT_TAG_META[tag].label;
+        btn.title = `${CHAT_TAG_META[tag].title} (ПКМ — своя метка)`;
+      } else {
+        btn.classList.remove('has-tag');
+        btn.removeAttribute('data-tag');
+        btn.style.background = '';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+        btn.style.boxShadow = '';
+        btn.textContent = '+';
+        btn.title = 'ЛКМ: HOT / VIP / DEV / OK • ПКМ: своя метка';
+      }
+    }
   }
 
   function scanWindowControls() {
@@ -4281,7 +5730,7 @@
       badge.addEventListener('click', (e) => {
         e.stopPropagation();
         playKeySound('ui');
-        void pollUsageOnce();
+        void pollUsageOnce(true);
         showToast('Quotas refreshed');
       });
     }
@@ -4290,12 +5739,25 @@
     }
 
     const q = usageData && usageData.quotas;
+    const modelLabel = String((modelBtn && modelBtn.textContent) || '');
+    const isClaudeOrGpt = /claude|gpt|sonnet|opus|o3|o4/i.test(modelLabel);
+    const grp = (q && q.groups) ? (isClaudeOrGpt ? (q.groups.claude || q.groups.gemini) : (q.groups.gemini || q.groups.claude)) : null;
+
     let pct5h = null;
     let pctWk = null;
     let val5h = '--%';
     let valWk = '--%';
 
-    if (q) {
+    if (grp && (grp.remaining5hPct != null || grp.remainingWeeklyPct != null)) {
+      if (grp.remaining5hPct != null) {
+        pct5h = Math.round(grp.remaining5hPct);
+        val5h = `${pct5h}%`;
+      }
+      if (grp.remainingWeeklyPct != null) {
+        pctWk = Math.round(grp.remainingWeeklyPct);
+        valWk = `${pctWk}%`;
+      }
+    } else if (q) {
       if (q.hasOfficial5h && q.remaining5hPct != null) {
         pct5h = Math.round(q.remaining5hPct);
         val5h = `${pct5h}%`;
@@ -4319,10 +5781,16 @@
     }
 
     const clsFor = (p) => (p == null ? 'ok' : (p <= 20 ? 'low' : p <= 45 ? 'mid' : 'ok'));
-    const tipParts = [];
-    if (q && q.desc5h) tipParts.push(q.desc5h);
-    if (q && q.descWeekly) tipParts.push(q.descWeekly);
+    const tipParts = [isClaudeOrGpt ? 'Claude / GPT Pool' : 'Gemini Pool'];
+    const d5 = (grp && grp.desc5h) || (q && q.desc5h) || '';
+    const dW = (grp && grp.descWeekly) || (q && q.descWeekly) || '';
+    if (d5) tipParts.push(d5);
+    if (dW) tipParts.push(dW);
     if (tipParts.length > 0) badge.title = tipParts.join('\n');
+
+    const quotaSig = `${val5h}|${valWk}|${clsFor(pct5h)}|${clsFor(pctWk)}|${modelLabel}`;
+    if (badge.dataset.qsig === quotaSig) return;
+    badge.dataset.qsig = quotaSig;
 
     badge.innerHTML = `
       <span class="lbg-iq-slot">
@@ -4420,7 +5888,7 @@
       const spread = Math.max(parsed.r, parsed.g, parsed.b) - Math.min(parsed.r, parsed.g, parsed.b);
       if (spread > 38 && rect.width < vw * 0.4) continue;
 
-      if (el.classList.contains('md-code-surface') || el.classList.contains('files-changed-header') || el.classList.contains('surface-composer-card') || el.id === 'antigravity.agentSidePanelInputBox') {
+      if (el.getAttribute('data-main-content-body') === 'true' || el.classList.contains('md-code-surface') || el.classList.contains('files-changed-header') || el.classList.contains('surface-composer-card') || el.id === 'antigravity.agentSidePanelInputBox') {
         checkedSurfaceNodes.add(el);
         continue;
       }
@@ -4450,22 +5918,28 @@
       }
     }
 
-      scanWindowControls();
       scanPopovers();
       scanSidebarSections();
       scanChatTypography();
       scanComposerCard();
+      updateChatScrollProgress();
     } catch (err) {
       console.error('[LiquidBG] scanSurfaces error:', err);
     }
   }
 
-  function scheduleScan(delayMs = 480) {
+  let lastScanDoneTs = 0;
+  function scheduleScan(delayMs = 750) {
     if (scanTimer || scanRaf) return;
+    const elapsed = performance.now() - lastScanDoneTs;
+    const wait = Math.max(delayMs, elapsed < 750 ? (750 - elapsed) : 0);
     scanTimer = setTimeout(() => {
       scanTimer = null;
-      scanRaf = requestAnimationFrame(scanSurfaces);
-    }, delayMs);
+      scanRaf = requestAnimationFrame(() => {
+        lastScanDoneTs = performance.now();
+        scanSurfaces();
+      });
+    }, wait);
   }
 
   function applyCssVars(cfg) {
@@ -4495,9 +5969,15 @@
     docEl.classList.toggle('ag-lbg-txt-hotline', textStyle === 'hotline');
     docEl.classList.toggle('ag-lbg-txt-liquid', textStyle === 'liquid');
     docEl.classList.toggle('ag-lbg-hotline-sway', cfg.hotlineSway !== false);
+    docEl.classList.toggle('ag-lbg-hotline-underline', cfg.hotlineUnderline !== false);
+    docEl.classList.toggle('ag-lbg-hm-jitter', cfg.hmTextJitter !== false);
     docEl.classList.toggle('ag-lbg-sidebar-glow', cfg.sidebarGlow !== false);
     docEl.classList.toggle('ag-lbg-composer-always', cfg.composerAlwaysGlow !== false);
     docEl.classList.toggle('ag-lbg-scanlines', Boolean(cfg.hmScanlines));
+    const hawaiiOn = cfg.hawaiiEdges === true || (cfg.hawaiiEdges !== false && (cfg.preset === 'hawaii-85' || Boolean(preset.hawaiiEdges)));
+    docEl.classList.toggle('ag-lbg-hawaii-edges', hawaiiOn);
+    docEl.classList.toggle('ag-lbg-miami-cycle', cfg.miamiCycle === true);
+    applyMiamiCycleAtmosphere(cfg);
     const hudOn = cfg.usageHud === true && typeof api.getUsage === 'function';
     docEl.classList.toggle('ag-lbg-usage-hud', hudOn);
     docEl.classList.toggle('ag-lbg-hide-ext-um', cfg.hideExternalUsageBar !== false);
@@ -4527,8 +6007,8 @@
     if (!cfg.enabled) {
       docEl.classList.remove(
         'ag-lbg-enabled', 'ag-lbg-txt-hotline', 'ag-lbg-txt-liquid',
-        'ag-lbg-hotline-sway', 'ag-lbg-sidebar-glow', 'ag-lbg-composer-always', 'ag-lbg-scanlines',
-        'ag-lbg-usage-hud', 'ag-lbg-hide-ext-um'
+        'ag-lbg-hotline-sway', 'ag-lbg-hotline-underline', 'ag-lbg-hm-jitter', 'ag-lbg-sidebar-glow', 'ag-lbg-composer-always', 'ag-lbg-scanlines',
+        'ag-lbg-hawaii-edges', 'ag-lbg-miami-cycle', 'ag-lbg-usage-hud', 'ag-lbg-hide-ext-um'
       );
       clearGlassSurfaces();
       const vid = document.getElementById('ag-lbg-video');
@@ -4886,14 +6366,14 @@
     pop.classList.add('open');
   }
 
-  async function pollUsageOnce() {
-    if (document.hidden) return;
+  async function pollUsageOnce(force = false) {
+    if (document.hidden && !force) return;
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
     if (cfg.usageHud !== true && cfg.inlineQuotaBar === false && cfg.inlineThoughtsEnabled === false && cfg.showAccountName === false) return;
     if (typeof api.getUsage !== 'function') return;
     try {
-      const res = await api.getUsage();
+      const res = await api.getUsage(force ? { force: true } : undefined);
       if (res && res.ok) {
         usageData = res;
         updateMaskVisuals();
@@ -4998,7 +6478,7 @@
   function startUsagePolling() {
     if (usagePollTimer) clearInterval(usagePollTimer);
     void pollUsageOnce();
-    usagePollTimer = setInterval(() => { void pollUsageOnce(); }, 2500);
+    usagePollTimer = setInterval(() => { void pollUsageOnce(); }, 4000);
   }
 
   async function runCheckUpdate(notifyIfLatest = true) {
@@ -5093,7 +6573,7 @@
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       if (handleSelector && (!(e.target instanceof HTMLElement) || !e.target.closest(handleSelector))) return;
-      if (e.target instanceof HTMLElement && e.target.closest('button, input, .lbg-mp-scrub')) {
+      if (e.target instanceof HTMLElement && e.target.closest('button, input, .lbg-hm-seek')) {
         if (e.target.closest('button') !== el) return;
       }
       const rect = el.getBoundingClientRect();
@@ -5172,6 +6652,7 @@
     mp.id = MINI_PLAYER_ID;
     document.body.appendChild(mp);
     makeDraggable(mp, 'playerPos', null);
+    bindDropTarget(mp, true);
   }
 
   function renderMiniPlayer() {
@@ -5208,7 +6689,12 @@
         </button>
       </div>
       <div class="lbg-mp-extra">
-        <div class="lbg-mp-scrub" id="lbg-mp-scrub"><div class="lbg-mp-fill" id="lbg-mp-fill" style="width:${pct.toFixed(1)}%;"></div></div>
+        <div class="lbg-hm-seek" id="lbg-mp-scrub" title="Drag or click to seek">
+          <div class="lbg-hm-seek-rail">
+            <div class="lbg-hm-seek-fill" id="lbg-mp-fill" style="width:${pct.toFixed(1)}%;"></div>
+            <div class="lbg-hm-seek-thumb" id="lbg-mp-thumb" style="left:${pct.toFixed(1)}%;"></div>
+          </div>
+        </div>
         <div class="lbg-mp-times"><span id="lbg-mp-cur">${curT}</span><span id="lbg-mp-dur">${durT}</span></div>
         <div class="lbg-mp-ctrls">
           <button class="lbg-mp-btn" id="lbg-mp-prev" title="Previous"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
@@ -5231,19 +6717,216 @@
       void savePatch({ miniPlayerPinned: false }, true);
       mp.classList.remove('visible');
     });
-    mp.querySelector('#lbg-mp-scrub')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!ostAudioEl || !ostAudioEl.duration) return;
-      const r = e.currentTarget.getBoundingClientRect();
-      const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-      ostAudioEl.currentTime = ratio * ostAudioEl.duration;
-    });
+    bindHotlineSeek(mp.querySelector('#lbg-mp-scrub'));
   }
 
-  // --- Native In-Chat Real Russian Thoughts (Directly inside agent-response, zero floating popups!) ---
+  // --- Native Frameless Human Thoughts & Live Actions Stream ---
+  const HM_LIVE_TITLES = [
+    'Думаю...',
+    'Разбираюсь...',
+    'Ковыряю код...',
+    'Смотрю, что к чему...',
+    'Прикидываю ход...',
+  ];
+  const HM_DONE_TITLES = [
+    'Ход мыслей',
+    'Что делал',
+    'Разобрался',
+    'Готово',
+  ];
+  let thoughtTurnCallsignKey = '';
+  let thoughtTurnCallsignIdx = 0;
+  let thoughtLastRenderedSig = '';
+  let thoughtTypeTimer = null;
+
   function getActiveConvId() {
     const m = String(window.location.pathname || '').match(/\/c\/([a-zA-Z0-9_-]{8,80})/);
     return m ? m[1] : '';
+  }
+
+  const RU_HUMAN_RULES = [
+    [/Первоначальное предположение указывало на[^,.]*?,?\s*но\s*/gi, 'Сначала подумал на другое, но '],
+    [/проверка элемента выявила/gi, 'при проверке нашёл:'],
+    [/индикатор выполнения прокрутки/gi, 'полоску прокрутки'],
+    [/расположенный с фиксированным смещением/gi, 'прибитую намертво к одним координатам'],
+    [/которое сохраняется независимо от видимости боковой панели/gi, 'даже когда левое меню скрыто или ещё не загрузилось'],
+    [/Визуальный анализ подтверждает,?\s*что\s*/gi, 'На экране видно: '],
+    [/Визуальная проверка ошибки рендеринга обнаруживает/gi, 'На скрине сразу видно:'],
+    [/Визуальн(?:ая|ый)\s+(?:проверка|осмотр|анализ)[^,.]*?(?:обнаруживает|показывает|выявляет)/gi, 'Глянул — видно:'],
+    [/из-за несоответствия координат/gi, 'координаты не совпадают, и поэтому'],
+    [/обнаружено несоответствие координат/gi, 'координаты не совпадают'],
+    [/несоответствие координат/gi, 'координаты съехали'],
+    [/во время начальных последовательностей загрузки/gi, 'пока окно ещё грузится'],
+    [/Ж[её]стко закодированные координаты смещения и статические размеры препятствуют правильной адаптации/gi, 'Вбитые вручную цифры не дают полоске подстраиваться'],
+    [/Ж[её]стко закодированные/gi, 'Вбитые намертво'],
+    [/при сворачивании боковой панели или изменении размера области просмотра/gi, 'когда сворачиваешь левое меню или тянешь окно'],
+    [/Динамическое измерение границ активного контейнера вместе с проверкой видимости области просмотра/gi, 'Если брать реальные размеры чата и проверять, открыт ли он'],
+    [/устранит аномалии рендеринга при переключении чата/gi, 'полоска перестанет баговать при переключении чатов'],
+    [/аномалии рендеринга/gi, 'баги отрисовки'],
+    [/осуществляется рендеринг/gi, 'рисуется на экране'],
+    [/ошибка рендеринга/gi, 'баг отрисовки'],
+    [/области просмотра/gi, 'окна чата'],
+    [/область просмотра/gi, 'окно чата'],
+    [/боковой панели/gi, 'левого меню'],
+    [/боковую панель/gi, 'левое меню'],
+    [/элемент отображается неправильно/gi, 'блок рисуется криво'],
+    [/Первоначальное подозрение падает на/gi, 'Походу дело тут в том, что'],
+    [/Расч[её]ты (?:перспективной проекции|преобразования перспективы) (?:показывают|подтверждают),?\s*что/gi, 'По геометрии выходит:'],
+    [/Особенности рендеринга браузера,?\s*связанные с/gi, 'Браузер тут чудит с'],
+    [/в результате чего/gi, 'из-за чего'],
+    [/должны устранить пространственное перекрытие/gi, 'полностью уберут наезд текста'],
+    [/устранить пространственное перекрытие/gi, 'убрать наложение'],
+    [/пространственное перекрытие/gi, 'наезд текста'],
+    [/Изменение начала преобразования по левому краю/gi, 'Перенос точки поворота на левый край'],
+    [/Смещение начала координат преобразования/gi, 'Сдвиг точки поворота'],
+    [/центральное начало координат по умолчанию/gi, 'поворот от центра'],
+    [/начало координат по умолчанию/gi, 'точка поворота по умолчанию'],
+    [/контекст форматирования блока/gi, 'блочная обёртка'],
+    [/отдельный контекст стекирования/gi, 'отдельный слой наложения (z-index)'],
+    [/контекст стекирования/gi, 'слой наложения'],
+    [/отрицательным преобразованием тр[её]хмерного вращения/gi, '3D-наклоном'],
+    [/увеличение заполнения элементов списка/gi, 'нормальный отступ у пунктов списка'],
+    [/Сбой сервера был вызван преждевременной задержкой выполнения,?\s*из-за которой процесс работы приложения был заверш[её]н во время генерации окончательного ответа/gi, 'Сервер вырубился слишком рано — таймер рестарта сработал прямо пока писался ответ'],
+    [/Корректировка параметров времени предотвращает преждевременное завершение процесса во время выдачи результата/gi, 'Увеличение паузы даёт ответу спокойно долететь до перезапуска'],
+    [/преждевременное завершение процесса/gi, 'ранний обрыв процесса'],
+    [/во время генерации окончательного ответа/gi, 'пока дописывался ответ'],
+    [/Анализ (?:кодовой базы|исходного кода|структуры DOM)/gi, 'Смотрю код'],
+    [/Исследование конфигурации/gi, 'Проверяю настройки'],
+    [/Идентифицирована проблема/gi, 'Нашёл причину'],
+    [/Осуществляется проверка/gi, 'Проверяю'],
+    [/Выполняется обновление/gi, 'Обновляю'],
+    [/Реализация (?:функциональности|механизма)/gi, 'Делаю'],
+    [/в сочетании с/gi, 'вместе с'],
+    [/непосредственно с/gi, 'прямо в'],
+    [/размещается позади/gi, 'уезжает под'],
+    [/текстового блока/gi, 'текста'],
+    [/текстовый блок/gi, 'текст'],
+    [/маркером списка/gi, 'цифрой списка'],
+    [/маркер списка/gi, 'цифра списка'],
+    [/Аудит кода подтверждает наличие избыточных кнопок и устаревшей логики перезагрузки в заголовке/gi, 'Вижу лишние кнопки в шапке меню — убираю их'],
+    [/Аудит кода подтверждает/gi, 'По коду видно:'],
+    [/Обнаружены структурные обходные пути в элементе меню,?\s*в частности/gi, 'В меню нашёл пару костылей —'],
+    [/Обнаружены структурные обходные пути/gi, 'Нашёл пару костылей'],
+    [/Проверка реализации стиля для замены сильной непрозрачности фона аутентичным эффектом матового стекла/gi, 'Переделываю глухой фон меню в настоящее матовое стекло'],
+    [/Проверка реализации стиля/gi, 'Проверяю стили'],
+    [/Удаление этих посторонних элементов управления упрощает макет интерфейса и обеспечивает более чистый поток взаимодействия/gi, 'Убираю лишние кнопки, чтобы меню стало чище'],
+    [/Избыточные элементы управления вкладками OST,?\s*загромождающие интерфейс/gi, 'Чищу вкладку OST от лишнего хлама'],
+    [/Избыточные элементы управления/gi, 'Лишние кнопки'],
+    [/Перемещение вспомогательных функций в плавающую конфигурацию мини-плеера упрощает макет до чистого эстетического вида аудиоплеера/gi, 'Переношу всё лишнее в мини-плеер, чтобы в меню остался только чистый плеер'],
+    [/упрощает макет интерфейса/gi, 'делает меню чище'],
+    [/обеспечивает более чистый поток взаимодействия/gi, 'удобнее пользоваться'],
+    [/оптимизации визуальной иерархии/gi, 'чистоты интерфейса'],
+    [/аутентичным эффектом матового стекла/gi, 'живым матовым стеклом'],
+    [/динамическим освещением кра[её]в,?\s*управляемым курсором/gi, 'бликом, который тянется за мышкой'],
+    [/непрозрачность т[её]много наложения/gi, 'глухой тёмный фон'],
+    [/устаревшей логики перезагрузки/gi, 'старой кнопки релоада'],
+    [/избыточные служебные кнопки/gi, 'лишние кнопки'],
+    [/\bDOM\b(?!\s*\()/g, 'DOM (дерево элементов)'],
+    [/\bCDP\b(?!\s*\()/g, 'CDP (отладка браузера)'],
+    [/\bbackdrop-filter\b(?!\s*\()/g, 'backdrop-filter (размытие фона)'],
+    [/\bapp\.asar\b(?!\s*\()/g, 'app.asar (архив приложения)'],
+  ];
+
+  function sentenceWordSet(s) {
+    return new Set(
+      String(s || '')
+        .toLowerCase()
+        .replace(/[^a-zа-яё0-9]+/gi, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter((w) => w.length >= 4)
+    );
+  }
+
+  function isNearDupSentence(aSet, bSet) {
+    if (aSet.size < 3 || bSet.size < 3) return false;
+    let inter = 0;
+    for (const w of aSet) {
+      if (bSet.has(w)) inter++;
+    }
+    const union = aSet.size + bSet.size - inter;
+    return union > 0 && (inter / union) >= 0.44;
+  }
+
+  function humanizeDialogueText(raw, isRu = true) {
+    let s = String(raw || '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\n{2,}/g, '\n')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!s) return '';
+
+    if (isRu) {
+      for (const [rx, rep] of RU_HUMAN_RULES) {
+        s = s.replace(rx, rep);
+      }
+      s = s.replace(/\s+([,.:;!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    // Keep thoughts punchy and human: up to 2 crisp sentences (max ~195 chars) so user sees what AI is doing at a glance
+    const rawSents = s.split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x.length >= 6);
+    if (rawSents.length <= 1) {
+      return s.length > 205 ? `${s.slice(0, 202).replace(/\s+\S*$/, '')}…` : s;
+    }
+
+    const kept = [];
+    const keptSets = [];
+    let totalLen = 0;
+    for (const sent of rawSents) {
+      const ws = sentenceWordSet(sent);
+      if (keptSets.some((prev) => isNearDupSentence(ws, prev))) continue;
+      if (kept.length > 0 && totalLen + sent.length > 210) break;
+      kept.push(sent);
+      keptSets.push(ws);
+      totalLen += sent.length;
+      if (kept.length >= 2) break;
+    }
+    const joined = kept.join(' ');
+    return joined.length > 220 ? `${joined.slice(0, 217).replace(/\s+\S*$/, '')}…` : joined;
+  }
+
+  function isKeyInsightSentence(sent) {
+    return /(на скрине|сразу видно|походу|косяк|баг|причин|наезд|наложен|убираю|чищу|переделываю|починил|фикс|исправ|отвалился|вырубился|главн|решени|выходит|root cause|bug|fix|solution)/i.test(sent);
+  }
+
+  function highlightInlineTokens(escapedStr) {
+    // Highlight crisp code / CSS / file tokens inside thoughts
+    return escapedStr.replace(
+      /\b([a-zA-Z_][\w-]*\.(?:js|py|ps1|json|asar|css|html|ts)|inline-block|transform-origin|z-index|backdrop-filter|padding(?:-left)?|rotate[XYZ]|translate3d|144Hz|60fps|reload\.trigger|flex|grid)\b/g,
+      '<span class="lbg-th-code">$1</span>'
+    );
+  }
+
+  function formatDialogueHtml(humanText, showCursor = false) {
+    const clean = String(humanText || '').trim();
+    const safe = highlightInlineTokens(escHtml(clean));
+    const body = isKeyInsightSentence(clean) ? `<span class="lbg-th-key">${safe}</span>` : safe;
+    return `${body}${showCursor ? '<span class="lbg-th-cursor"></span>' : ''}`;
+  }
+
+  function animateLatestDialogueText(el, fullText, isLive) {
+    clearInterval(thoughtTypeTimer);
+    if (!el || !fullText) return;
+    if (fullText.length <= 24) {
+      el.innerHTML = formatDialogueHtml(fullText, isLive);
+      return;
+    }
+    const words = fullText.split(/(\s+)/);
+    let idx = Math.max(1, Math.floor(words.length * 0.25));
+    const stepSize = Math.max(2, Math.ceil(words.length / 20));
+    const paint = () => {
+      const done = idx >= words.length;
+      if (done) {
+        clearInterval(thoughtTypeTimer);
+        el.innerHTML = formatDialogueHtml(fullText, isLive);
+        return;
+      }
+      const slice = words.slice(0, idx).join('');
+      el.innerHTML = `${escHtml(slice)}<span class="lbg-th-cursor"></span>`;
+      idx += stepSize;
+    };
+    paint();
+    thoughtTypeTimer = setInterval(paint, 24);
   }
 
   function renderInlineChatThoughts() {
@@ -5271,6 +6954,11 @@
     );
     const isCollapsed = thoughtCollapsedTurn === data.turnKey;
 
+    if (thoughtTurnCallsignKey !== data.turnKey) {
+      thoughtTurnCallsignKey = data.turnKey;
+      thoughtTurnCallsignIdx = Math.floor(Math.random() * HM_LIVE_TITLES.length);
+    }
+
     let box = existing;
     if (!box) {
       box = document.createElement('div');
@@ -5289,50 +6977,138 @@
     }
 
     box.classList.toggle('collapsed', isCollapsed);
+    box.classList.toggle('is-live', isLive);
 
-    const stepLabel = data.thoughts.length === 1
-      ? '1 шаг'
-      : (data.thoughts.length < 5 ? `${data.thoughts.length} шага` : `${data.thoughts.length} шагов`);
+    const maskKey = (cfg && cfg.hmMask) || 'richard';
+    const maskObj = HOTLINE_MASKS[maskKey] || HOTLINE_MASKS.richard;
+    const maskSrc = getHmSprite(`mask_${maskKey}`);
+    const callsign = isLive
+      ? HM_LIVE_TITLES[thoughtTurnCallsignIdx % HM_LIVE_TITLES.length]
+      : HM_DONE_TITLES[thoughtTurnCallsignIdx % HM_DONE_TITLES.length];
 
-    const itemsHtml = data.thoughts.map((th, idx) => {
-      const bodyTxt = wantRu ? (th.ru || th.original) : th.original;
-      return `
-        <div class="lbg-th-item">
-          <div class="lbg-th-item-tag">Ход #${idx + 1}</div>
-          <div>${escHtml(bodyTxt)}</div>
-        </div>
-      `;
-    }).join('');
+    const rawActs = Array.isArray(data.actions) ? data.actions : [];
+    const seenActs = new Set();
+    const acts = [];
+    for (const a of rawActs) {
+      const key = `${a.kind}:${a.target}`;
+      if (seenActs.has(key)) continue;
+      seenActs.add(key);
+      acts.push(a);
+    }
+    const actionsHtml = acts.length > 0
+      ? `<div class="lbg-th-actions">${acts.map((a, idx) => (
+          `<span class="lbg-th-act" data-kind="${escHtml(a.kind || 'read')}" style="--i:${idx};"><span class="lbg-th-act-verb">${escHtml(a.verb || '')}</span><span class="lbg-th-act-tgt">${escHtml(a.target || '')}</span></span>`
+        )).join('')}</div>`
+      : '';
 
-    box.innerHTML = `
-      <div class="lbg-th-head" id="lbg-th-toggle">
-        <span class="lbg-th-left">
-          <span class="lbg-th-dot ${isLive ? 'live' : ''}"></span>
-          <span class="lbg-th-title">${isLive ? 'Мысли ИИ (Live)' : 'Мысли ИИ'}</span>
-          <span class="lbg-th-meta">&bull; ${stepLabel}</span>
-        </span>
-        <span class="lbg-th-ctrls">
-          <button class="lbg-th-lang" id="lbg-th-lang" title="Переключить RU / EN">${wantRu ? 'RU' : 'EN'}</button>
-          <span class="lbg-th-chev">&#9662;</span>
-        </span>
-      </div>
-      <div class="lbg-th-wrap">
-        <div class="lbg-th-body" id="lbg-th-body">${itemsHtml}</div>
-      </div>
-    `;
+    const visibleSlice = data.thoughts.slice(-3);
+    const startOffset = data.thoughts.length - visibleSlice.length;
+    const lastIdx = visibleSlice.length - 1;
+    const processed = visibleSlice.map((th) => humanizeDialogueText(wantRu ? (th.ru || th.original) : th.original, wantRu));
 
-    box.querySelector('#lbg-th-toggle')?.addEventListener('click', (e) => {
-      if (e.target instanceof HTMLElement && e.target.closest('#lbg-th-lang')) return;
-      playKeySound('ui');
-      thoughtCollapsedTurn = (thoughtCollapsedTurn === data.turnKey) ? null : data.turnKey;
-      box.classList.toggle('collapsed', thoughtCollapsedTurn === data.turnKey);
-    });
-    box.querySelector('#lbg-th-lang')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      playKeySound('ui');
-      const nextRu = cfg.inlineThoughtsRu === false;
-      void savePatch({ inlineThoughtsRu: nextRu }, true).then(() => { void pollLiveThoughts(true); });
-    });
+    const latestTxt = processed[lastIdx] || '';
+    const actSig = acts.map((a) => `${a.kind}:${a.target}`).join(',');
+    const sig = `${data.turnKey}|${data.thoughts.length}|${wantRu ? 'ru' : 'en'}|${isLive ? '1' : '0'}|${maskKey}|${actSig}|${latestTxt}`;
+
+    // Build shell ONCE so updates NEVER flash or reset running CSS animations!
+    if (box.dataset.built !== '1') {
+      box.dataset.built = '1';
+      box.innerHTML = `<div class="lbg-th-head" id="lbg-th-toggle"><div class="lbg-th-left"><div class="lbg-th-portrait" id="lbg-th-portrait"></div><div class="lbg-th-idcol"><div class="lbg-th-callsign-row"><span class="lbg-th-dot" id="lbg-th-dot"></span><span class="lbg-th-title" id="lbg-th-title"></span></div></div></div><span class="lbg-th-ctrls"><button class="lbg-th-lang" id="lbg-th-lang" title="Переключить RU / EN"></button><span class="lbg-th-chev">&#9662;</span></span></div><div class="lbg-th-wrap"><div class="lbg-th-body" id="lbg-th-body"><div class="lbg-th-actions" id="lbg-th-actions"></div><div class="lbg-th-items" id="lbg-th-items"></div></div></div>`;
+      box.querySelector('#lbg-th-toggle')?.addEventListener('click', (e) => {
+        if (e.target instanceof HTMLElement && e.target.closest('#lbg-th-lang')) return;
+        playKeySound('ui');
+        const tk = box.dataset.turnKey || '';
+        thoughtCollapsedTurn = (thoughtCollapsedTurn === tk) ? null : tk;
+        box.classList.toggle('collapsed', thoughtCollapsedTurn === tk);
+      });
+      box.querySelector('#lbg-th-lang')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playKeySound('ui');
+        const curCfg = currentState && currentState.config;
+        const nextRu = curCfg ? curCfg.inlineThoughtsRu === false : true;
+        void savePatch({ inlineThoughtsRu: nextRu }, true).then(() => { void pollLiveThoughts(true); });
+      });
+    }
+
+    if (sig === thoughtLastRenderedSig) return;
+    const prevTurn = box.dataset.turnKey || '';
+    const turnChanged = prevTurn !== String(data.turnKey);
+    box.dataset.turnKey = String(data.turnKey);
+    thoughtLastRenderedSig = sig;
+
+    // Patch header smoothly in-place
+    const portraitEl = box.querySelector('#lbg-th-portrait');
+    if (portraitEl && portraitEl.dataset.mask !== maskKey) {
+      portraitEl.dataset.mask = maskKey;
+      portraitEl.innerHTML = maskSrc ? `<img src="${maskSrc}" alt="${escHtml(maskObj.label)}" />` : '';
+    }
+    const dotEl = box.querySelector('#lbg-th-dot');
+    if (dotEl) dotEl.classList.toggle('live', isLive);
+    const titleEl = box.querySelector('#lbg-th-title');
+    if (titleEl && titleEl.textContent !== callsign) titleEl.textContent = callsign;
+    const langBtn = box.querySelector('#lbg-th-lang');
+    if (langBtn) langBtn.textContent = wantRu ? 'RU' : 'EN';
+
+    // Incrementally patch action pills (existing pills stay rock-steady; only new pills smoothly blur-slide in!)
+    const actsBox = box.querySelector('#lbg-th-actions');
+    if (actsBox) {
+      if (turnChanged) actsBox.innerHTML = '';
+      actsBox.style.display = acts.length > 0 ? 'flex' : 'none';
+      const wantKeys = new Set(acts.map((a) => `${a.kind}:${a.target}`));
+      Array.from(actsBox.children).forEach((ch) => {
+        if (!wantKeys.has(ch.getAttribute('data-act-key'))) ch.remove();
+      });
+      acts.forEach((a) => {
+        const k = `${a.kind}:${a.target}`;
+        if (actsBox.querySelector(`[data-act-key="${CSS.escape(k)}"]`)) return;
+        const pill = document.createElement('span');
+        pill.className = 'lbg-th-act';
+        pill.setAttribute('data-kind', a.kind || 'read');
+        pill.setAttribute('data-act-key', k);
+        pill.innerHTML = `<span class="lbg-th-act-verb">${escHtml(a.verb || '')}</span><span class="lbg-th-act-tgt">${escHtml(a.target || '')}</span>`;
+        actsBox.appendChild(pill);
+      });
+    }
+
+    // Incrementally patch thought lines (old lines stay steady; only new/updated line slides & types smoothly!)
+    const itemsBox = box.querySelector('#lbg-th-items');
+    if (itemsBox) {
+      if (turnChanged) itemsBox.innerHTML = '';
+      const wantSteps = new Set(visibleSlice.map((th, idx) => `${th.stepIndex || (startOffset + idx)}`));
+      Array.from(itemsBox.children).forEach((ch) => {
+        if (!wantSteps.has(ch.getAttribute('data-step-key'))) ch.remove();
+      });
+      visibleSlice.forEach((th, idx) => {
+        const stepKey = `${th.stepIndex || (startOffset + idx)}`;
+        const isLast = idx === lastIdx;
+        const num = String(startOffset + idx + 1).padStart(2, '0');
+        const bodyTxt = processed[idx] || '';
+        let row = itemsBox.querySelector(`[data-step-key="${CSS.escape(stepKey)}"]`);
+        if (!row) {
+          row = document.createElement('div');
+          row.className = 'lbg-th-item';
+          row.setAttribute('data-step-key', stepKey);
+          row.innerHTML = `<span class="lbg-th-badge">${num}</span><div class="lbg-th-text"></div>`;
+          itemsBox.appendChild(row);
+        }
+        const badgeEl = row.querySelector('.lbg-th-badge');
+        if (badgeEl && badgeEl.textContent !== num) badgeEl.textContent = num;
+        const textEl = row.querySelector('.lbg-th-text');
+        if (textEl) {
+          const prevRaw = textEl.dataset.raw || '';
+          const prevLive = textEl.dataset.live === '1';
+          if (prevRaw !== bodyTxt || prevLive !== (isLast && isLive)) {
+            textEl.dataset.raw = bodyTxt;
+            textEl.dataset.live = (isLast && isLive) ? '1' : '0';
+            if (isLast && !isCollapsed && prevRaw !== bodyTxt) {
+              animateLatestDialogueText(textEl, bodyTxt, isLive);
+            } else {
+              textEl.innerHTML = formatDialogueHtml(bodyTxt, isLast && isLive);
+            }
+          }
+        }
+      });
+    }
 
     if (isLive && !isCollapsed) {
       const bodyEl = box.querySelector('#lbg-th-body');
@@ -5348,9 +7124,19 @@
 
     const convId = getActiveConvId();
     if (convId && convId !== lastKnownConvId) {
+      const hadPrev = Boolean(lastKnownConvId);
       lastKnownConvId = convId;
       thoughtCollapsedTurn = null;
       force = true;
+      if (hadPrev) {
+        const oldBox = document.getElementById(CHAT_THOUGHTS_ID);
+        if (oldBox) {
+          oldBox.classList.add('vhs-out');
+          setTimeout(() => {
+            if (oldBox.classList.contains('vhs-out')) oldBox.remove();
+          }, 210);
+        }
+      }
     }
 
     thoughtFetching = true;
@@ -5384,20 +7170,62 @@
       if (activeRun || !liveThoughtsData) {
         void pollLiveThoughts(false);
       }
-    }, 2400);
+    }, 1150);
   }
 
-  // --- Miami Chaos Engine (Organic Non-Intrusive Unpredictability, 100% Toggleable) ---
+  // --- Living Miami Chaos Engine (8 Autonomous Non-Intrusive Organic Events, 100% Toggleable) ---
   const MIAMI_WHISPERS = [
-    '50 BLESSINGS // SIGNAL LOCKED',
+    '50 BLESSINGS // ЛИНИЯ ЧИСТА',
+    'ТРУБКА НЕ МОЛЧИТ',
+    'СЛЕДУЮЩИЙ ЭТАЖ ЖДЁТ',
+    'МАЙАМИ НЕ СПИТ',
+    'КАССЕТА КРУТИТСЯ',
+    'КТО НА ПРОВОДЕ?',
     'DO YOU LIKE WRITING CODE?',
-    'NEON TIDE SHIFTING',
-    'KEEP THE FLOW CLEAN',
+    'СИГНАЛ ПОЙМАН — ИДЁМ ДАЛЬШЕ',
+    'НЕ ОГЛЯДЫВАЙСЯ',
+    'НОЧНАЯ СМЕНА // ЭФИР',
+    'ГАВАЙИ 85 // ДЕРЖИ РИТМ',
     'VHS TRACKING SYNCED',
-    'MIAMI FREQUENCY ACTIVE',
-    'NIGHT SHIFT // STAY SHARP',
-    'TAPE ROLLING — NO NOISE',
   ];
+
+  function spawnScanBeam() {
+    let beam = document.getElementById('ag-lbg-scan-beam');
+    if (!beam) {
+      beam = document.createElement('div');
+      beam.id = 'ag-lbg-scan-beam';
+      document.body.appendChild(beam);
+    }
+    beam.classList.remove('sweep');
+    void beam.offsetWidth;
+    beam.classList.add('sweep');
+  }
+
+  function spawnAmbientEmbers() {
+    const fx = document.getElementById(FX_LAYER_ID);
+    if (!fx) return;
+    const colors = ['#ff2a85', '#00f5ff', '#ffe600', '#ff8a3d', '#c084fc'];
+    const count = 5 + Math.floor(Math.random() * 5);
+    if (fxLayer.childElementCount > 14) return;
+    const cappedCount = Math.min(count, 16 - fxLayer.childElementCount);
+    for (let i = 0; i < cappedCount; i++) {
+      setTimeout(() => {
+        const em = document.createElement('div');
+        em.className = 'ag-lbg-ember';
+        const sz = 2.5 + Math.random() * 4;
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        em.style.left = `${8 + Math.random() * 84}vw`;
+        em.style.width = `${sz.toFixed(1)}px`;
+        em.style.height = `${sz.toFixed(1)}px`;
+        em.style.background = col;
+        em.style.boxShadow = `0 0 ${Math.round(sz * 3.5)}px ${col}`;
+        em.style.setProperty('--drift', `${Math.round((Math.random() - 0.5) * 90)}px`);
+        em.style.setProperty('--dur', `${(3.2 + Math.random() * 2.6).toFixed(2)}s`);
+        fx.appendChild(em);
+        setTimeout(() => em.remove(), 6000);
+      }, i * 140);
+    }
+  }
 
   function showMascotWhisper(text) {
     const cfg = currentState && currentState.config;
@@ -5413,12 +7241,12 @@
     w.textContent = text;
     const fr = fab.getBoundingClientRect();
     const vw = window.innerWidth || 1280;
-    const left = Math.max(12, Math.min(vw - 230, fr.left + fr.width * 0.5 - 95));
+    const left = Math.max(12, Math.min(vw - 240, fr.left + fr.width * 0.5 - 105));
     w.style.left = `${Math.round(left)}px`;
     w.style.top = `${Math.max(42, Math.round(fr.top - 36))}px`;
     w.classList.add('show');
     clearTimeout(mascotWhisperTimer);
-    mascotWhisperTimer = setTimeout(() => w.classList.remove('show'), 2800);
+    mascotWhisperTimer = setTimeout(() => w.classList.remove('show'), 3200);
   }
 
   function animateMascot(kind) {
@@ -5436,47 +7264,78 @@
     if (!cfg || !cfg.enabled || cfg.focusMode || document.hidden) return;
     if (!manual && cfg.chaosMode === false) return;
 
-    const roll = Math.floor(Math.random() * 4);
+    const roll = Math.floor(Math.random() * 8);
     if (roll === 0) {
-      // Mascot playful animation + whisper
+      // Mascot playful animation + Hotline radio whisper
       const anims = ['spin', 'glitch', 'pop'];
       animateMascot(anims[Math.floor(Math.random() * anims.length)]);
       const line = MIAMI_WHISPERS[Math.floor(Math.random() * MIAMI_WHISPERS.length)];
       showMascotWhisper(line);
     } else if (roll === 1) {
-      // Ambient liquid prism plume drifting organically across backdrop
+      // Spontaneous dual-color fluid ink plumes drifting across backdrop
       const vw = window.innerWidth || 1280;
       const vh = window.innerHeight || 800;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         setTimeout(() => {
-          addFluidSplash(vw * (0.18 + Math.random() * 0.64), vh * (0.18 + Math.random() * 0.64), (Math.random() - 0.5) * 28, (Math.random() - 0.5) * 22, 1.45);
-        }, i * 160);
+          addFluidSplash(vw * (0.14 + Math.random() * 0.72), vh * (0.16 + Math.random() * 0.68), (Math.random() - 0.5) * 32, (Math.random() - 0.5) * 24, 1.5);
+        }, i * 140);
       }
-      if (manual) showMascotWhisper('PRISM DRIFT');
+      if (manual) showMascotWhisper('НЕОНОВЫЙ РАЗВОД');
     } else if (roll === 2) {
-      // Temporary smooth neon horizon hue wash (melts back cleanly)
-      const deg = (Math.random() > 0.5 ? 1 : -1) * (18 + Math.floor(Math.random() * 28));
+      // Temporary smooth neon horizon hue wash
+      const deg = (Math.random() > 0.5 ? 1 : -1) * (20 + Math.floor(Math.random() * 34));
       document.documentElement.style.setProperty('--lbg-chaos-hue', `${deg}deg`);
       clearTimeout(chaosHueTimer);
       chaosHueTimer = setTimeout(() => {
         document.documentElement.style.setProperty('--lbg-chaos-hue', '0deg');
-      }, 6500);
+      }, 7500);
       animateMascot('pop');
-      if (manual) showMascotWhisper(`HORIZON SHIFT ${deg > 0 ? '+' : ''}${deg}deg`);
+      if (manual) showMascotWhisper(`СДВИГ ГОРИЗОНТА ${deg > 0 ? '+' : ''}${deg}deg`);
+    } else if (roll === 3) {
+      // Luminous VHS neon laser scan-beam sweeping across backdrop
+      spawnScanBeam();
+      animateMascot('glitch');
+      if (manual) showMascotWhisper('СКАН ПЛЁНКИ');
+    } else if (roll === 4) {
+      // Floating rising neon glass embers
+      spawnAmbientEmbers();
+      if (manual) showMascotWhisper('ИСКРЫ МАЙАМИ');
+    } else if (roll === 5) {
+      // Hawaii '85 perimeter aurora edge surge on one random edge
+      const edges = Array.from(document.querySelectorAll('#ag-lbg-hawaii-edges .lbg-hw-edge'));
+      if (edges.length > 0) {
+        const pick = edges[Math.floor(Math.random() * edges.length)];
+        pick.classList.add('surge');
+        setTimeout(() => pick.classList.remove('surge'), 3800);
+      } else {
+        spawnAmbientEmbers();
+      }
+      if (manual) showMascotWhisper('ВОЛНА ГАВАЙИ 85');
+    } else if (roll === 6) {
+      // Chromatic glitch pulse on active in-chat Hotline dialogue speaker portrait + mascot
+      const port = document.getElementById('lbg-th-portrait');
+      if (port) {
+        port.classList.remove('glitch');
+        void port.offsetWidth;
+        port.classList.add('glitch');
+        setTimeout(() => port.classList.remove('glitch'), 420);
+      }
+      animateMascot('glitch');
+      if (manual) showMascotWhisper('ПОМЕХИ НА ЛИНИИ');
     } else {
-      // Subtle VHS edge ripple along backdrop scrim
+      // Subtle VHS edge ripple + fluid splash combo
       document.documentElement.classList.remove('ag-lbg-chaos-ripple');
       void document.documentElement.offsetWidth;
       document.documentElement.classList.add('ag-lbg-chaos-ripple');
       setTimeout(() => document.documentElement.classList.remove('ag-lbg-chaos-ripple'), 420);
-      animateMascot('glitch');
-      if (manual) showMascotWhisper('TAPE RIPPLE');
+      animateMascot('spin');
+      if (manual) showMascotWhisper('ПЕРЕМОТКА КАССЕТЫ');
     }
   }
 
   function scheduleNextChaos() {
     clearTimeout(chaosTimer);
-    const delayMs = 42000 + Math.floor(Math.random() * 56000);
+    const delayMs = 14000 + Math.floor(Math.random() * 18000);
     chaosTimer = setTimeout(() => {
       triggerChaosEvent(false);
       scheduleNextChaos();
@@ -5596,8 +7455,14 @@
       });
       fab.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        triggerChaosEvent(true);
+        const c = currentState && currentState.config;
+        if (c && c.mascotPersonality !== false) {
+          spinMiamiRoulette();
+        } else {
+          triggerChaosEvent(true);
+        }
       });
+      bindDropTarget(fab, false);
     }
 
     if (!document.getElementById(STUDIO_ID)) {
@@ -5609,11 +7474,166 @@
         const btn = e.target instanceof HTMLElement ? e.target.closest('button') : null;
         if (btn && panel.contains(btn)) spawnMenuRipple(btn, e);
       });
+      let panelGlintRaf = 0;
+      let panelGlintEv = null;
+      panel.addEventListener('pointermove', (e) => {
+        panelGlintEv = e;
+        if (panelGlintRaf) return;
+        panelGlintRaf = requestAnimationFrame(() => {
+          panelGlintRaf = 0;
+          if (!panelGlintEv || !studioOpen) return;
+          const r = panel.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            panel.style.setProperty('--lbg-mx', `${Math.round(panelGlintEv.clientX - r.left)}px`);
+            panel.style.setProperty('--lbg-my', `${Math.round(panelGlintEv.clientY - r.top)}px`);
+          }
+        });
+      }, { passive: true });
     }
+  }
+
+  function getMiamiCycleInfo() {
+    const h = new Date().getHours();
+    if (h >= 6 && h < 12) {
+      return {
+        label: 'Dawn Breeze',
+        bg: 'radial-gradient(95% 80% at 15% 10%, rgba(56, 224, 255, 0.16) 0%, transparent 65%), radial-gradient(85% 75% at 88% 85%, rgba(94, 252, 212, 0.12) 0%, transparent 65%)',
+      };
+    }
+    if (h >= 12 && h < 17) {
+      return {
+        label: 'Tropical Day',
+        bg: 'radial-gradient(90% 80% at 80% 12%, rgba(255, 206, 86, 0.14) 0%, transparent 64%), radial-gradient(90% 80% at 18% 88%, rgba(0, 220, 255, 0.12) 0%, transparent 65%)',
+      };
+    }
+    if (h >= 17 && h < 22) {
+      return {
+        label: "Hawaii '85 Sunset",
+        bg: 'radial-gradient(95% 85% at 22% 16%, rgba(255, 118, 52, 0.24) 0%, transparent 66%), radial-gradient(95% 85% at 82% 84%, rgba(255, 42, 133, 0.20) 0%, transparent 66%)',
+      };
+    }
+    return {
+      label: 'Midnight Miami Noir',
+      bg: 'radial-gradient(95% 85% at 20% 18%, rgba(124, 42, 255, 0.24) 0%, transparent 66%), radial-gradient(95% 85% at 84% 82%, rgba(0, 224, 255, 0.16) 0%, transparent 66%)',
+    };
+  }
+
+  function applyMiamiCycleAtmosphere(cfg) {
+    const tint = document.getElementById('ag-lbg-cycle-tint');
+    if (!tint) return;
+    if (!cfg || cfg.miamiCycle !== true) return;
+    tint.style.background = getMiamiCycleInfo().bg;
+  }
+
+  function updateChatScrollProgress() {
+    const wrap = document.getElementById('ag-lbg-scroll-progress');
+    const bar = document.getElementById('ag-lbg-scroll-progress-bar');
+    if (!wrap || !bar) return;
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled) {
+      wrap.classList.remove('visible');
+      return;
+    }
+    const vp = document.querySelector('[data-testid="autoscroll-viewport"]');
+    if (!vp) {
+      wrap.classList.remove('visible');
+      return;
+    }
+    const r = vp.getBoundingClientRect();
+    const maxScroll = vp.scrollHeight - vp.clientHeight;
+    // Dynamically hide on loading screens, collapsed views, non-scrollable pages, or top of fresh load
+    if (r.width < 240 || r.height < 200 || maxScroll <= 120 || vp.scrollTop <= 4) {
+      wrap.classList.remove('visible');
+      return;
+    }
+    wrap.style.left = `${Math.max(0, Math.round(r.left))}px`;
+    wrap.style.top = `${Math.max(0, Math.round(r.top))}px`;
+    wrap.style.width = `${Math.max(0, Math.round(r.width))}px`;
+    wrap.style.right = 'auto';
+    const ratio = Math.max(0, Math.min(1, vp.scrollTop / maxScroll));
+    bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    wrap.classList.add('visible');
+  }
+
+  // Smart Randomized Hotline Miami Micro-Shiver (ticks 1 visible heading/key phrase every 3.6-7.2s)
+  let textShiverTimer = null;
+  function triggerSmartTextShiver() {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.focusMode || document.hidden || cfg.hmTextJitter === false || (cfg.textStyle || 'hotline') !== 'hotline') {
+      return;
+    }
+    const vh = window.innerHeight || 800;
+    // Scope strictly to the latest 2 agent responses (never run 400+ getBoundingClientRect across 50 historical turns!)
+    const allResps = document.querySelectorAll('[data-testid="agent-response"]');
+    const recentResps = Array.from(allResps).slice(-2);
+    const pool = [];
+    for (const resp of recentResps) {
+      const nodes = resp.querySelectorAll('.ag-lbg-h3d, [data-ag-lbg-chat-text="1"] strong, [data-ag-lbg-chat-text="1"] b');
+      for (const el of nodes) {
+        if (!(el instanceof HTMLElement)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.top >= 48 && r.bottom <= vh - 96 && r.width >= 36) {
+          pool.push(el);
+          if (pool.length >= 16) break;
+        }
+      }
+      if (pool.length >= 16) break;
+    }
+    if (pool.length === 0) return;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    pick.classList.remove('ag-lbg-hm-shiver');
+    requestAnimationFrame(() => {
+      pick.classList.add('ag-lbg-hm-shiver');
+      setTimeout(() => pick.classList.remove('ag-lbg-hm-shiver'), 460);
+    });
+  }
+  function scheduleNextTextShiver() {
+    clearTimeout(textShiverTimer);
+    const delayMs = 3600 + Math.floor(Math.random() * 3600);
+    textShiverTimer = setTimeout(() => {
+      triggerSmartTextShiver();
+      scheduleNextTextShiver();
+    }, delayMs);
+  }
+
+  function isAudioFilename(name, mime = '') {
+    return /\.(mp3|ogg|wav|flac)$/i.test(String(name || '')) || String(mime || '').startsWith('audio/');
+  }
+
+  function bindDropTarget(el, audioOnly = false) {
+    if (!el || el.dataset.lbgDropBound) return;
+    el.dataset.lbgDropBound = '1';
+    el.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.add('dragover');
+    });
+    el.addEventListener('dragleave', (e) => {
+      e.stopPropagation();
+      el.classList.remove('dragover');
+    });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove('dragover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!file) return;
+      if (audioOnly && !isAudioFilename(file.name, file.type)) {
+        showToast('Drop MP3 / WAV / OGG / FLAC track here');
+        return;
+      }
+      void importDroppedFile(file);
+    });
   }
 
   async function importDroppedFile(file) {
     if (!file) return;
+    const isAud = isAudioFilename(file.name, file.type);
+    const prevCfg = currentState && currentState.config ? {
+      mediaFile: currentState.config.mediaFile || '',
+      mode: currentState.config.mode || 'liquid',
+    } : null;
+
     const reader = new FileReader();
     reader.onload = async () => {
       const res = String(reader.result || '');
@@ -5621,7 +7641,35 @@
       if (idx < 0) return;
       const base64 = res.slice(idx + 1);
       const out = await api.importMediaBytes({ name: file.name, base64 });
-      if (out && out.state) applyState(out.state, true);
+      if (!out || !out.ok) {
+        showToast(out && out.error ? out.error : 'Unsupported file type');
+        return;
+      }
+      if (out.state) applyState(out.state, true);
+      if (isAud) {
+        // Restore user's wallpaper so dropping an MP3 never overwrites the background!
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        if (prevCfg) {
+          const restored = await api.saveConfig({
+            mediaFile: prevCfg.mediaFile,
+            mode: prevCfg.mode,
+            ostLastTrack: safeName,
+          });
+          if (restored && restored.config) applyState(restored, true);
+        }
+        const tracks = getOstTracks();
+        const foundIdx = tracks.findIndex((t) => t.file === safeName || t.file.toLowerCase() === safeName.toLowerCase());
+        if (foundIdx >= 0) {
+          ostPlayIndex(foundIdx, true);
+          showToast(`OST Added: ${tracks[foundIdx].title}`);
+        } else {
+          showToast(`Audio saved: ${file.name}`);
+        }
+        animateMascot('spin');
+      } else {
+        animateMascot('pop');
+        showToast(`Wallpaper: ${file.name}`);
+      }
     };
     reader.readAsDataURL(file);
   }
@@ -5663,20 +7711,34 @@
             <button class="lbg-chip ${cfg.preset === k ? 'active' : ''}" data-preset="${k}">${v.label}</button>
           `).join('')}
         </div>
-        <div class="lbg-drop" id="lbg-dropzone">
-          <div style="font-weight:500;margin-bottom:3px;">Drop Photo / GIF / MP4 / WebM</div>
-          <div style="opacity:0.65;font-size:11px;">or click to pick from disk</div>
+        <div class="lbg-toggles">
+          <button class="lbg-chip ${cfg.hawaiiEdges === true || (cfg.hawaiiEdges !== false && cfg.preset === 'hawaii-85') ? 'active' : ''}" id="lbg-bg-hawaii">Hawaii '85 Edges</button>
+          <button class="lbg-chip ${cfg.miamiCycle === true ? 'active' : ''}" id="lbg-bg-cycle" title="Auto time-of-day mood (${escHtml(getMiamiCycleInfo().label)})">Miami Cycle</button>
         </div>
-        ${mediaList.length > 0 ? `
-          <div class="lbg-media-list">
-            ${mediaList.map((m) => `
-              <div class="lbg-media-item ${cfg.mediaFile === m.name ? 'active' : ''}" data-select-media="${escHtml(m.name)}">
-                <span class="lbg-media-name">[${escHtml(m.type.toUpperCase())}] ${escHtml(m.name)}</span>
-                <button class="lbg-btn-sm" data-del-media="${escHtml(m.name)}">Del</button>
-              </div>
-            `).join('')}
+        <div class="lbg-media-grid">
+          <div class="lbg-media-tile lbg-media-tile-add" id="lbg-dropzone" title="Добавить фото / GIF / видео (клик или перетащить)">
+            <span class="plus">+</span>
+            <span>Add</span>
           </div>
-        ` : ''}
+          ${mediaList.slice(0, 11).map((m) => {
+            const url = currentState && currentState.mediaBaseUrl
+              ? `${currentState.mediaBaseUrl}${encodeURIComponent(m.name)}`
+              : '';
+            const isVid = m.type === 'video';
+            const isGif = /\.gif$/i.test(m.name || '');
+            const isAct = cfg.mediaFile === m.name;
+            return `
+              <div class="lbg-media-tile ${isAct ? 'active' : ''}" data-select-media="${escHtml(m.name)}" title="${escHtml(m.name)}">
+                ${isVid
+                  ? `<video src="${escHtml(url)}" muted playsinline preload="metadata"></video>`
+                  : `<img src="${escHtml(url)}" loading="lazy" decoding="async" alt="" />`}
+                ${isAct ? '<span class="lbg-media-check"></span>' : ''}
+                ${(isVid || isGif) ? `<span class="lbg-media-badge">${isVid ? 'VID' : 'GIF'}</span>` : ''}
+                <button type="button" class="lbg-media-del" data-del-media="${escHtml(m.name)}" title="Удалить">&times;</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
         ${sliderHtml('mediaBlur', 'Media Blur', 0, 45, 1, cfg.mediaBlur, 'px')}
         ${sliderHtml('mediaOpacity', 'Media Opacity', 0.1, 1.0, 0.02, cfg.mediaOpacity)}
         ${sliderHtml('mediaBrightness', 'Brightness', 0.3, 1.3, 0.05, cfg.mediaBrightness)}
@@ -5696,14 +7758,18 @@
 
         <div class="lbg-section">Dynamic Glow &amp; Miami Chaos Engine</div>
         <div class="lbg-toggles">
+          <button class="lbg-chip ${cfg.hawaiiEdges === true || (cfg.hawaiiEdges !== false && cfg.preset === 'hawaii-85') ? 'active' : ''}" id="lbg-fx-hawaii">Hawaii '85 Edges</button>
+          <button class="lbg-chip ${cfg.miamiCycle === true ? 'active' : ''}" id="lbg-fx-cycle" title="Auto time-of-day mood (${escHtml(getMiamiCycleInfo().label)})">Miami Cycle</button>
           <button class="lbg-chip ${cfg.sidebarGlow !== false ? 'active' : ''}" id="lbg-fx-sidebar">Sidebar Prism</button>
           <button class="lbg-chip ${cfg.typingFx !== false ? 'active' : ''}" id="lbg-fx-typing">Typing Sparks</button>
           <button class="lbg-chip ${cfg.composerAlwaysGlow !== false ? 'active' : ''}" id="lbg-fx-comp-always">Glass Input Rim</button>
           <button class="lbg-chip ${cfg.audioReactive !== false ? 'active' : ''}" id="lbg-fx-audioreact">Music-Reactive</button>
           <button class="lbg-chip ${cfg.chaosMode !== false ? 'active' : ''}" id="lbg-fx-chaos">Chaos Engine</button>
           <button class="lbg-chip ${cfg.mascotWhispers !== false ? 'active' : ''}" id="lbg-fx-whispers">Mascot Whispers</button>
+          <button class="lbg-chip ${cfg.afkDriftEnabled !== false ? 'active' : ''}" id="lbg-fx-afk">AFK Night Drift</button>
+          <button class="lbg-chip ${cfg.codeGlassGlint !== false ? 'active' : ''}" id="lbg-fx-glint">Code Glass Glint</button>
+          <button class="lbg-chip ${cfg.beatPulseEnabled !== false ? 'active' : ''}" id="lbg-fx-beat">Beat Rim Pulse</button>
           <button class="lbg-chip ${cfg.hmReticle === true ? 'active' : ''}" id="lbg-fx-ripple">Click Ripple</button>
-          <button class="lbg-btn-sm" id="lbg-fx-surprise">Surprise Me</button>
         </div>
         ${sliderHtml('iridescence', 'Liquid Aurora', 0, 1.0, 0.02, cfg.iridescence)}
         ${sliderHtml('animSpeed', 'Flow Speed', 0.2, 3.0, 0.1, cfg.animSpeed, 'x')}
@@ -5724,68 +7790,56 @@
             `;
           }).join('')}
         </div>
-        <div class="lbg-section">Original Hotline Miami FX &amp; Audio</div>
+        <div class="lbg-section">Hotline Miami FX</div>
         <div class="lbg-toggles">
           <button class="lbg-chip ${cfg.hmCombo !== false ? 'active' : ''}" id="lbg-hm-combo">Combo &amp; Mask HUD</button>
           <button class="lbg-chip ${cfg.hmVhs !== false ? 'active' : ''}" id="lbg-hm-vhs">VHS Tape Switch</button>
-          <button class="lbg-chip ${cfg.hmStageClear !== false ? 'active' : ''}" id="lbg-hm-stage">Stage Clear + GO!</button>
+          <button class="lbg-chip ${cfg.hmStageClear !== false ? 'active' : ''}" id="lbg-hm-stage">Stage Clear Chip</button>
+          <button class="lbg-chip ${cfg.mascotPersonality !== false ? 'active' : ''}" id="lbg-hm-pers">Mascot Personality</button>
           <button class="lbg-chip ${cfg.hmBpmPulse !== false ? 'active' : ''}" id="lbg-hm-bpm">Typing BPM Pulse</button>
           <button class="lbg-chip ${cfg.hmShake !== false ? 'active' : ''}" id="lbg-hm-shake">Enter Shake</button>
           <button class="lbg-chip ${cfg.hmScanlines ? 'active' : ''}" id="lbg-hm-scan">CRT Scanlines</button>
-        </div>
-        <div class="lbg-toggles">
-          <button class="lbg-btn-sm" id="lbg-hm-test-stage">Stage Clear SFX</button>
-          <button class="lbg-btn-sm" id="lbg-hm-test-vhs">VHS SFX</button>
-          <button class="lbg-btn-sm" id="lbg-hm-test-phone">50 Blessings Call</button>
         </div>
       `;
     } else if (activeTab === 'ost') {
       const tracks = getOstTracks();
       const curTrack = tracks[ostTrackIdx] || null;
       const ostVol = Number(cfg.ostVolume ?? 0.25);
+      const curT = ostAudioEl && Number.isFinite(ostAudioEl.currentTime) ? fmtClock(ostAudioEl.currentTime) : '0:00';
+      const durT = ostAudioEl && Number.isFinite(ostAudioEl.duration) ? fmtClock(ostAudioEl.duration) : '0:00';
+      const ostPct = ostAudioEl && ostAudioEl.duration > 0 ? Math.min(100, (ostAudioEl.currentTime / ostAudioEl.duration) * 100) : 0;
       bodyHtml = `
-        <div class="lbg-section">Miami Radio &amp; Floating Mini-Player</div>
-        <div class="lbg-ost-bar">
-          <button class="lbg-btn-sm" id="lbg-ost-prev" title="Previous"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
-          <button class="lbg-btn-sm ${ostPlaying ? 'active-pill' : ''}" id="lbg-ost-play">${ostPlaying ? 'Pause' : 'Play'}</button>
-          <button class="lbg-btn-sm" id="lbg-ost-next" title="Next"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 15,12 5,20"/><rect x="16.5" y="4" width="2.5" height="16"/></svg></button>
-          <span class="lbg-ost-title">${curTrack ? escHtml(curTrack.title) : 'No tracks'}</span>
-          <button class="lbg-btn-sm ${ostShuffle ? 'active-pill' : ''}" id="lbg-ost-shuf" title="Shuffle">Shuf</button>
-          <button class="lbg-btn-sm ${ostMuffled ? 'active-pill' : ''}" id="lbg-ost-muffle" title="Club Low-Pass Filter">Club</button>
+        <div class="lbg-section">Miami Radio Deck (Drop MP3 / WAV here)</div>
+        <div class="lbg-ost-deck" id="lbg-ost-deck">
+          <div class="lbg-ost-bar">
+            <button class="lbg-btn-sm" id="lbg-ost-prev" title="Previous"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="19,20 9,12 19,4"/><rect x="5" y="4" width="2.5" height="16"/></svg></button>
+            <button class="lbg-btn-sm ${ostPlaying ? 'active-pill' : ''}" id="lbg-ost-play">${ostPlaying ? 'Pause' : 'Play'}</button>
+            <button class="lbg-btn-sm" id="lbg-ost-next" title="Next"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5,4 15,12 5,20"/><rect x="16.5" y="4" width="2.5" height="16"/></svg></button>
+            <span class="lbg-ost-title">${curTrack ? escHtml(curTrack.title) : 'No tracks'}</span>
+            <button class="lbg-btn-sm ${ostShuffle ? 'active-pill' : ''}" id="lbg-ost-shuf" title="Shuffle">Shuf</button>
+            <button class="lbg-btn-sm ${ostMuffled ? 'active-pill' : ''}" id="lbg-ost-muffle" title="Club Low-Pass Filter">Club</button>
+          </div>
+          <div class="lbg-hm-seek" id="lbg-ost-scrub" title="Drag or click to seek">
+            <div class="lbg-hm-seek-rail">
+              <div class="lbg-hm-seek-fill" id="lbg-ost-fill" style="width:${ostPct.toFixed(1)}%;"></div>
+              <div class="lbg-hm-seek-thumb" id="lbg-ost-thumb" style="left:${ostPct.toFixed(1)}%;"></div>
+            </div>
+          </div>
+          <div class="lbg-mp-times" style="margin-bottom:0;"><span id="lbg-ost-cur">${curT}</span><span id="lbg-ost-dur">${durT}</span></div>
         </div>
         <div class="lbg-toggles">
           <button class="lbg-chip ${cfg.miniPlayerEnabled !== false ? 'active' : ''}" id="lbg-ost-mini">Floating Mini-Player</button>
-          <button class="lbg-btn-sm" id="lbg-ost-pin-mp">${miniPlayerPinned ? 'Hide Player' : 'Show Player'}</button>
-          <button class="lbg-chip ${cfg.autoProjectProfile ? 'active' : ''}" id="lbg-ost-autoproj">Auto-Profile by Project</button>
+          <button class="lbg-chip ${miniPlayerPinned ? 'active' : ''}" id="lbg-ost-pin-mp">Pin Mini-Player</button>
+          <button class="lbg-chip ${cfg.ostAutoMuffleOnBlur !== false ? 'active' : ''}" id="lbg-ost-blur-muf" title="Auto-muffle OST behind club door when window loses focus (respects manual Club button)">Auto-Muffle Blur</button>
         </div>
         ${sliderHtml('ostVolume', 'Radio Volume', 0, 1.0, 0.02, ostVol)}
         <div class="lbg-ost-list">
           ${tracks.map((t, i) => `
             <div class="lbg-ost-row ${i === ostTrackIdx && ostPlaying ? 'active' : ''}" data-ost-idx="${i}">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;">${escHtml(t.title)}</span>
-              <span style="opacity:0.55;font-size:10px;">${escHtml(t.game)}</span>
+              <span style="opacity:0.65;font-size:10px;">${escHtml(t.game)}</span>
             </div>
           `).join('')}
-        </div>
-        <div class="lbg-section">Profile Slots (Ctrl+Alt+1..4) &amp; JSON Share</div>
-        <div class="lbg-slot-grid">
-          ${[1, 2, 3, 4].map((num) => {
-            const p = (cfg.profiles && cfg.profiles[num]) || DEFAULT_PROFILES[num];
-            const isAct = Number(cfg.activeSlot) === num;
-            return `
-              <div class="lbg-slot-card ${isAct ? 'active' : ''}">
-                <div class="lbg-slot-head"><span>#${num} ${escHtml(p.name)}</span></div>
-                <div class="lbg-slot-btns">
-                  <button class="lbg-btn-sm" data-slot-load="${num}">Load</button>
-                  <button class="lbg-btn-sm" data-slot-save="${num}">Save</button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-        <div class="lbg-toggles">
-          <button class="lbg-btn-sm" id="lbg-preset-export">Export Preset JSON</button>
-          <button class="lbg-btn-sm" id="lbg-preset-import">Import Preset JSON</button>
         </div>
       `;
     } else if (activeTab === 'sound') {
@@ -5802,7 +7856,6 @@
         <div class="lbg-toggles">
           <button class="lbg-chip ${cfg.dynamicAudio !== false ? 'active' : ''}" id="lbg-snd-dyn">Combo Pitch &amp; Stereo</button>
           <button class="lbg-chip ${cfg.uiSounds !== false ? 'active' : ''}" id="lbg-snd-ui">UI Click Sounds</button>
-          <button class="lbg-chip" id="lbg-snd-test">Test Chord</button>
         </div>
         ${sliderHtml('soundVolume', 'Master Volume', 0, 1.0, 0.05, soundVolume)}
       `;
@@ -5847,14 +7900,17 @@
         </div>
         <div style="font-size:10px;opacity:0.66;margin-bottom:10px;">${effortLine}</div>
 
-        <div class="lbg-section">Usage HUD, In-Chat RU Thoughts &amp; Bubble</div>
+        <div class="lbg-section">HUD, In-Chat RU Thoughts &amp; Bubble</div>
         <div class="lbg-toggles">
           <button class="lbg-chip ${cfg.inlineQuotaBar !== false ? 'active' : ''}" id="lbg-hud-inline-q">Inline 5h/Wk Bar</button>
           <button class="lbg-chip ${cfg.inlineThoughtsEnabled !== false ? 'active' : ''}" id="lbg-hud-thoughts">In-Chat Thoughts</button>
           <button class="lbg-chip ${cfg.inlineThoughtsRu !== false ? 'active' : ''}" id="lbg-hud-thoughts-ru">Auto-RU Thoughts</button>
           <button class="lbg-chip ${cfg.usageHud === true ? 'active' : ''}" id="lbg-hud-en">Topbar Usage HUD</button>
-          <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Old UM Bar</button>
           <button class="lbg-chip ${cfg.showAccountName !== false ? 'active' : ''}" id="lbg-hud-accname">Account on Bubble</button>
+          <button class="lbg-chip ${cfg.answeringMachineEnabled !== false ? 'active' : ''}" id="lbg-hud-am">50B Answering Machine</button>
+          <button class="lbg-chip ${cfg.sidebarTagsEnabled !== false ? 'active' : ''}" id="lbg-hud-tags">Sidebar Mission Tags</button>
+          <button class="lbg-chip ${cfg.smartTextDodge !== false ? 'active' : ''}" id="lbg-hud-dodge" title="Auto-slide or ghost floating widgets when they cover chat text">Smart Text Dodge</button>
+          <button class="lbg-chip ${cfg.compactMetaRows !== false ? 'active' : ''}" id="lbg-hud-compact-meta" title="Shrink Hook PreInvocation & Worked-for bars into sleek glass pills">Compact Hook &amp; Steps</button>
           <button class="lbg-btn-sm" id="lbg-hud-reset-pos">Reset Positions</button>
         </div>
         ${cfg.usageHud === true ? `
@@ -5883,19 +7939,19 @@
           `).join('')}
         </div>
         <div class="lbg-toggles">
-          <button class="lbg-chip ${cfg.hotlineSway !== false ? 'active' : ''}" id="lbg-fx-sway">Hotline Wave Sway</button>
-          <button class="lbg-chip ${cfg.composerAlwaysGlow !== false ? 'active' : ''}" id="lbg-fx-comp-always">Flowing Chat Input</button>
+          <button class="lbg-chip ${cfg.hotlineSway !== false ? 'active' : ''}" id="lbg-fx-sway">Hotline 3D Float</button>
+          <button class="lbg-chip ${cfg.hmTextJitter !== false ? 'active' : ''}" id="lbg-fx-jitter">HM Text Jitter</button>
+          <button class="lbg-chip ${cfg.hotlineUnderline !== false ? 'active' : ''}" id="lbg-fx-underline">Neon Underline</button>
         </div>
         ${sliderHtml('chatFontSize', 'Chat Text Size', 14, 26, 1, chatFontSize, 'px')}
-        ${sliderHtml('scrimOpacity', 'Readability Dim', 0, 0.8, 0.02, cfg.scrimOpacity)}
-        ${sliderHtml('glassBlur', 'Glass Blur', 0, 42, 1, cfg.glassBlur, 'px')}
+        ${sliderHtml('glassBlur', 'Sidebar Glass Blur', 0, 24, 1, cfg.glassBlur, 'px')}
         ${sliderHtml('surfaceOpacity', 'Panel Opacity', 0.12, 0.92, 0.02, cfg.surfaceOpacity)}
       `;
     }
 
     const headUpdBtn = updateStatus && updateStatus.updateAvailable
       ? `<button class="lbg-btn-sm upd-ready" id="lbg-head-upd" title="Click to install v${escHtml(updateStatus.remoteVersion)}">&#8679; v${escHtml(updateStatus.remoteVersion)}</button>`
-      : `<button class="lbg-btn-sm" id="lbg-head-upd" title="Check GitHub updates">Upd</button>`;
+      : '';
 
     panel.innerHTML = `
       <div class="lbg-head" title="Drag to move Studio (position auto-saves)">
@@ -5903,8 +7959,7 @@
         <div style="display:flex;gap:4px;align-items:center;">
           ${headUpdBtn}
           <button class="lbg-btn-sm ${cfg.focusMode ? 'active-pill' : ''}" id="lbg-focus" title="Focus / Work Mode (Ctrl+Shift+H)">Focus</button>
-          <button class="lbg-btn-sm" id="lbg-reload" title="Reload UI"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg></button>
-          <button class="lbg-btn-sm" id="lbg-toggle-en">${cfg.enabled ? 'ON' : 'OFF'}</button>
+          <button class="lbg-btn-sm ${cfg.enabled ? 'active-pill' : ''}" id="lbg-toggle-en">${cfg.enabled ? 'ON' : 'OFF'}</button>
           <button class="lbg-btn-sm" id="lbg-close" title="Close"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
       </div>
@@ -5992,6 +8047,25 @@
       playKeySound('ui');
       void savePatch({ showAccountName: cfg.showAccountName === false }, true);
     });
+    panel.querySelector('#lbg-hud-am')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ answeringMachineEnabled: cfg.answeringMachineEnabled === false }, true);
+    });
+    panel.querySelector('#lbg-hud-tags')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ sidebarTagsEnabled: cfg.sidebarTagsEnabled === false }, true).then(() => syncSidebarChatTags());
+    });
+    panel.querySelector('#lbg-hud-dodge')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.smartTextDodge === false;
+      void savePatch({ smartTextDodge: next }, true).then(() => evaluateSmartTextDodge());
+    });
+    panel.querySelector('#lbg-hud-compact-meta')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.compactMetaRows === false;
+      document.documentElement.classList.toggle('ag-lbg-compact-meta', next);
+      void savePatch({ compactMetaRows: next }, true);
+    });
     panel.querySelector('#lbg-hud-reset-pos')?.addEventListener('click', () => {
       playKeySound('ui');
       const fab = document.getElementById(FAB_ID);
@@ -6003,6 +8077,23 @@
       void savePatch({ fabPos: null, playerPos: null, studioPos: null, fabCompact: false }, true);
       showToast('Widget positions reset');
     });
+    const toggleHawaiiEdges = () => {
+      playKeySound('ui');
+      const curOn = cfg.hawaiiEdges === true || (cfg.hawaiiEdges !== false && cfg.preset === 'hawaii-85');
+      void savePatch({ hawaiiEdges: !curOn }, true);
+    };
+    const toggleMiamiCycle = () => {
+      playKeySound('ui');
+      const nextOn = cfg.miamiCycle !== true;
+      void savePatch({ miamiCycle: nextOn }, true);
+      if (nextOn) showToast(`Miami Cycle: ${getMiamiCycleInfo().label}`);
+    };
+    panel.querySelector('#lbg-bg-hawaii')?.addEventListener('click', toggleHawaiiEdges);
+    panel.querySelector('#lbg-fx-hawaii')?.addEventListener('click', toggleHawaiiEdges);
+    panel.querySelector('#lbg-bg-cycle')?.addEventListener('click', toggleMiamiCycle);
+    panel.querySelector('#lbg-fx-cycle')?.addEventListener('click', toggleMiamiCycle);
+    bindHotlineSeek(panel.querySelector('#lbg-ost-scrub'));
+    bindDropTarget(panel.querySelector('#lbg-ost-deck'), true);
     panel.querySelector('#lbg-fx-audioreact')?.addEventListener('click', () => {
       playKeySound('ui');
       void savePatch({ audioReactive: cfg.audioReactive === false }, true);
@@ -6014,6 +8105,24 @@
     panel.querySelector('#lbg-fx-whispers')?.addEventListener('click', () => {
       playKeySound('ui');
       void savePatch({ mascotWhispers: cfg.mascotWhispers === false }, true);
+    });
+    panel.querySelector('#lbg-fx-afk')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.afkDriftEnabled === false;
+      if (!next) document.documentElement.classList.remove('ag-lbg-afk-drift');
+      void savePatch({ afkDriftEnabled: next }, true);
+    });
+    panel.querySelector('#lbg-fx-glint')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.codeGlassGlint === false;
+      document.documentElement.classList.toggle('ag-lbg-code-glint', next);
+      void savePatch({ codeGlassGlint: next }, true);
+    });
+    panel.querySelector('#lbg-fx-beat')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.beatPulseEnabled === false;
+      if (!next) setHotBassVars(0, 0);
+      void savePatch({ beatPulseEnabled: next }, true);
     });
     panel.querySelector('#lbg-fx-ripple')?.addEventListener('click', () => {
       playKeySound('ui');
@@ -6034,6 +8143,12 @@
       void savePatch({ miniPlayerPinned }, true);
       renderMiniPlayer();
       renderStudio();
+    });
+    panel.querySelector('#lbg-ost-blur-muf')?.addEventListener('click', () => {
+      playKeySound('ui');
+      const next = cfg.ostAutoMuffleOnBlur === false;
+      if (!next) { ostBlurMuffled = false; applyOstAudioParams(); }
+      void savePatch({ ostAutoMuffleOnBlur: next }, true);
     });
     panel.querySelector('#lbg-ost-autoproj')?.addEventListener('click', () => {
       playKeySound('ui');
@@ -6086,6 +8201,14 @@
       playKeySound('ui');
       void savePatch({ hotlineSway: cfg.hotlineSway === false }, true);
     });
+    panel.querySelector('#lbg-fx-jitter')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ hmTextJitter: cfg.hmTextJitter === false }, true);
+    });
+    panel.querySelector('#lbg-fx-underline')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ hotlineUnderline: cfg.hotlineUnderline === false }, true);
+    });
     panel.querySelector('#lbg-fx-comp-always')?.addEventListener('click', () => {
       playKeySound('ui');
       void savePatch({ composerAlwaysGlow: cfg.composerAlwaysGlow === false }, true);
@@ -6123,6 +8246,7 @@
     panel.querySelector('#lbg-hm-combo')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmCombo: cfg.hmCombo === false }, true); });
     panel.querySelector('#lbg-hm-vhs')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmVhs: cfg.hmVhs === false }, true); });
     panel.querySelector('#lbg-hm-stage')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmStageClear: cfg.hmStageClear === false }, true); });
+    panel.querySelector('#lbg-hm-pers')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ mascotPersonality: cfg.mascotPersonality === false }, true); });
     panel.querySelector('#lbg-hm-bpm')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmBpmPulse: cfg.hmBpmPulse === false }, true); });
     panel.querySelector('#lbg-hm-reticle')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmReticle: cfg.hmReticle === false }, true); });
     panel.querySelector('#lbg-hm-shake')?.addEventListener('click', () => { playKeySound('ui'); void savePatch({ hmShake: cfg.hmShake === false }, true); });
@@ -6168,7 +8292,10 @@
     panel.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
         playKeySound('ui');
-        void savePatch({ preset: btn.getAttribute('data-preset'), enabled: true }, true);
+        const nextPreset = btn.getAttribute('data-preset');
+        const patch = { preset: nextPreset, enabled: true };
+        if (nextPreset === 'hawaii-85') patch.hawaiiEdges = true;
+        void savePatch(patch, true);
       });
     });
 
@@ -6306,10 +8433,22 @@
       if (currentState && currentState.config && currentState.config.hmMask === 'tony') {
         playKeySound('tony-punch');
       }
-      spawnTypingParticles(target, 12, true);
+      spawnTypingParticles(target, 6, true);
       registerComboHit(true);
       triggerScreenShake(1.0);
       boostBpmPulse(0.55);
+      // 180ms glass rim send-pulse + mascot head micro-pop (no forced offsetWidth reflow!)
+      const compCard = activeComposerEl && activeComposerEl.isConnected
+        ? activeComposerEl
+        : target.closest('.ag-lbg-composer-card');
+      if (compCard) {
+        compCard.classList.remove('ag-lbg-send-pulse');
+        requestAnimationFrame(() => {
+          compCard.classList.add('ag-lbg-send-pulse');
+          setTimeout(() => compCard.classList.remove('ag-lbg-send-pulse'), 220);
+        });
+      }
+      animateMascot('pop');
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
       playKeySound('back', 'Backspace');
       spawnTypingParticles(target, 2, false);
@@ -6327,13 +8466,18 @@
     }
   }, true);
 
-  // --- Mouse Fluid Swirl Trail + Whisper-Smooth Miami Parallax ---
+  // --- Vsync-locked Mouse Fluid Trail + Zero-Reflow GPU Parallax (moves outer wrap only, never the blurred img!) ---
+  let cachedMediaWrap = null;
   function stepParallax() {
-    parallaxX += (targetParallaxX - parallaxX) * 0.03;
-    parallaxY += (targetParallaxY - parallaxY) * 0.03;
-    document.documentElement.style.setProperty('--lbg-px', `${parallaxX.toFixed(2)}px`);
-    document.documentElement.style.setProperty('--lbg-py', `${parallaxY.toFixed(2)}px`);
-    if (Math.abs(targetParallaxX - parallaxX) > 0.04 || Math.abs(targetParallaxY - parallaxY) > 0.04) {
+    parallaxX += (targetParallaxX - parallaxX) * 0.05;
+    parallaxY += (targetParallaxY - parallaxY) * 0.05;
+    if (!cachedMediaWrap || !cachedMediaWrap.isConnected) {
+      cachedMediaWrap = document.getElementById('ag-lbg-media-wrap');
+    }
+    if (cachedMediaWrap) {
+      cachedMediaWrap.style.transform = `translate3d(${parallaxX.toFixed(1)}px, ${parallaxY.toFixed(1)}px, 0)`;
+    }
+    if (Math.abs(targetParallaxX - parallaxX) > 0.08 || Math.abs(targetParallaxY - parallaxY) > 0.08) {
       parallaxRaf = requestAnimationFrame(stepParallax);
     } else {
       parallaxRaf = 0;
@@ -6353,8 +8497,7 @@
     }
     const vx = e.clientX - prevMouse.x;
     const vy = e.clientY - prevMouse.y;
-    const dist = Math.hypot(vx, vy);
-    if (dist > 4) {
+    if (vx * vx + vy * vy > 16) {
       addFluidSplash(e.clientX, e.clientY, vx, vy, 1);
       prevMouse = { x: e.clientX, y: e.clientY };
     }
@@ -6388,18 +8531,37 @@
 
   window.addEventListener('resize', () => {
     resizeFluidCanvas();
+    scanWindowControls();
     const cfg = currentState && currentState.config;
     if (cfg && cfg.fabPos) applySavedPos(document.getElementById(FAB_ID), cfg.fabPos);
     if (cfg && cfg.playerPos) applySavedPos(document.getElementById(MINI_PLAYER_ID), cfg.playerPos);
     if (cfg && cfg.studioPos) applySavedPos(document.getElementById(STUDIO_ID), cfg.studioPos);
+    updateChatScrollProgress();
     scheduleScan(160);
   });
 
-  // 144Hz throttled scroll scanner (max once per 120ms so scroll never drops a single frame!)
+  // Code-copy neon glass flash when clicking Copy inside any .md-code-surface or code card
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLElement)) return;
+    const btn = t.closest('button');
+    if (!btn) return;
+    const card = btn.closest('.md-code-surface, [data-ag-lbg-code-card="1"]');
+    if (!card) return;
+    playKeySound('ui');
+    card.classList.remove('ag-lbg-copy-flash');
+    void card.offsetWidth;
+    card.classList.add('ag-lbg-copy-flash');
+    setTimeout(() => card.classList.remove('ag-lbg-copy-flash'), 480);
+  }, true);
+
+  // 144Hz throttled scroll scanner + ultra-thin GPU chat scroll-progress laser
   let lastScrollScanTs = 0;
   window.addEventListener('scroll', () => {
+    updateChatScrollProgress();
+    scheduleSmartDodge(260);
     const now = performance.now();
-    if (fastScrollRaf || now - lastScrollScanTs < 120) return;
+    if (fastScrollRaf || now - lastScrollScanTs < 240) return;
     lastScrollScanTs = now;
     fastScrollRaf = requestAnimationFrame(() => {
       fastScrollRaf = 0;
@@ -6433,13 +8595,20 @@
 
     for (const m of mutations) {
       const tgt = m.target;
-      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
+      if (tgt instanceof HTMLElement && (
+        tgt.isContentEditable ||
+        tgt.tagName === 'TEXTAREA' ||
+        tgt.closest('[contenteditable="true"], textarea, #ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')
+      )) {
+        continue;
+      }
+      if (tgt.nodeType === 3 && tgt.parentElement && tgt.parentElement.closest('[contenteditable="true"], textarea')) {
         continue;
       }
       relevant = true;
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
+        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-chat-thoughts, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-lbg-answering, #ag-lbg-tag-editor, #ag-lbg-tag-filter, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -6474,6 +8643,421 @@
     if (addedFloating) schedulePopovers();
     if (relevant) scheduleScan(480);
   });
+
+  // --- Chat Composer Draft Auto-Save & Auto-Restore across Hot-Reloads ---
+  const DRAFT_STORAGE_KEY = 'ag_lbg_chat_draft_v1';
+  let draftSaveTimer = 0;
+
+  function findChatInputElement() {
+    const candidates = document.querySelectorAll('[contenteditable="true"], textarea');
+    let best = null;
+    for (const el of candidates) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.closest('#ag-liquid-bg-studio, #ag-lbg-mini-player, #ag-lbg-usage-popover')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 180 || r.height < 18 || r.bottom < window.innerHeight * 0.45) continue;
+      best = el;
+    }
+    return best;
+  }
+
+  function readDraftFromEl(el) {
+    if (!el) return '';
+    if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return el.value || '';
+    return (el.innerText || el.textContent || '').replace(/\u200B/g, '');
+  }
+
+  function persistComposerDraftNow() {
+    try {
+      const el = findChatInputElement();
+      if (!el) return;
+      const txt = readDraftFromEl(el);
+      if (txt.trim().length > 0) {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
+          text: txt,
+          ts: Date.now(),
+          convId: getActiveConvId() || '',
+        }));
+      } else {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch {}
+  }
+
+  function clearComposerDraft() {
+    try { localStorage.removeItem(DRAFT_STORAGE_KEY); } catch {}
+  }
+
+  function initComposerDraftGuard() {
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (!(t instanceof HTMLElement)) return;
+      if (t.closest('#ag-liquid-bg-studio, #ag-lbg-mini-player')) return;
+      if (t.isContentEditable || t.tagName === 'TEXTAREA') {
+        clearTimeout(draftSaveTimer);
+        draftSaveTimer = setTimeout(persistComposerDraftNow, 180);
+      }
+    }, true);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+        const t = e.target;
+        if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA') && !t.closest('#ag-liquid-bg-studio')) {
+          setTimeout(clearComposerDraft, 80);
+        }
+      }
+    }, true);
+
+    window.addEventListener('beforeunload', () => {
+      persistComposerDraftNow();
+    });
+
+    // Restore saved draft after reload if composer is empty and draft is fresh (< 20 min)
+    let tries = 0;
+    const restoreInterval = setInterval(() => {
+      tries++;
+      if (tries > 26) { clearInterval(restoreInterval); return; }
+      try {
+        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!raw) { clearInterval(restoreInterval); return; }
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.text || (Date.now() - Number(parsed.ts || 0)) > 20 * 60 * 1000) {
+          clearComposerDraft();
+          clearInterval(restoreInterval);
+          return;
+        }
+        const el = findChatInputElement();
+        if (!el) return;
+        const cur = readDraftFromEl(el).trim();
+        if (cur.length > 0) {
+          clearInterval(restoreInterval);
+          return;
+        }
+        el.focus();
+        if (el instanceof HTMLTextAreaElement) {
+          el.value = parsed.text;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        } else {
+          const ok = document.execCommand && document.execCommand('insertText', false, parsed.text);
+          if (!ok || !readDraftFromEl(el).trim()) {
+            el.textContent = parsed.text;
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: parsed.text, inputType: 'insertText' }));
+          }
+        }
+        showFabWhisper('ЧЕРНОВИК ВОССТАНОВЛЕН', 2600);
+        clearInterval(restoreInterval);
+      } catch {
+        clearInterval(restoreInterval);
+      }
+    }, 300);
+  }
+
+  // --- v2.7.0 Living Organism Suite: Focus Club Muffle, Mascot Personality + Roulette, AFK Night Drift, 50B Answering Machine, Code Glass Glint ---
+  let sessionPromptCount = 0;
+  let lastUserActivityTs = Date.now();
+  let bsStreak = 0;
+  let bsLastTs = 0;
+  let amHideTimer = 0;
+  let amNextTimer = 0;
+
+  function spinMiamiRoulette() {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled) return;
+    const maskKeys = Object.keys(HOTLINE_MASKS);
+    const curMask = cfg.hmMask || 'richard';
+    const otherMasks = maskKeys.filter((k) => k !== curMask);
+    const nextKey = otherMasks[Math.floor(Math.random() * otherMasks.length)] || 'richard';
+    const m = HOTLINE_MASKS[nextKey];
+    if (!m) return;
+    void savePatch({
+      hmMask: nextKey,
+      preset: m.preset,
+      trailMode: m.trailMode,
+      enabled: true,
+    }, true).then(() => {
+      triggerVhsSwitch(`ROULETTE: ${m.label}`);
+      if (m.selectSfx) playGameSfx(m.selectSfx, 0.55, 1.0, 0);
+      showFabWhisper(`РУЛЕТКА: ${m.label.toUpperCase()}`, 2600);
+      if (ostPlaying) {
+        const tracks = getOstTracks();
+        if (tracks.length > 1) ostPlayIndex(Math.floor(Math.random() * tracks.length), true);
+      }
+    });
+  }
+
+  function showAnsweringMachineMessage() {
+    const cfg = currentState && currentState.config;
+    if (!cfg || !cfg.enabled || cfg.focusMode || cfg.answeringMachineEnabled === false || document.hidden) return;
+    let el = document.getElementById('ag-lbg-answering');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ag-lbg-answering';
+      el.addEventListener('click', () => {
+        el.classList.remove('visible');
+        clearTimeout(amHideTimer);
+      });
+      document.body.appendChild(el);
+    }
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const lines = [
+      `«50 Blessings на связи. Время ${hh}:${mm}. Сессия идёт ровно — не сбавляй темп.»`,
+      sessionPromptCount > 0
+        ? `«Запись #01. За эту смену уже ${sessionPromptCount} заходов в чат. Двигаем дальше.»`
+        : `«Запись #01. Кассета крутится, неон горит. Ждём следующую задачу.»`,
+      `«Ты знаешь, который час в Маями? ${hh}:${mm}. Код сам себя не поправит.»`,
+      `«Линия чистая. Если наскучил вайб — дабл-клик по маске крутит рулетку.»`,
+      `«Напоминалка с автоответчика: правый клик по метке чата даёт свой цвет и имя.»`,
+    ];
+    const msg = lines[Math.floor(Math.random() * lines.length)];
+    el.innerHTML = `<div class="lbg-am-head"><span class="lbg-am-rec"></span><span>REC &bull; 50 BLESSINGS // ${hh}:${mm}</span></div><div class="lbg-am-body">${escHtml(msg)}</div>`;
+    playKeySound('vhs');
+    el.classList.add('visible');
+    clearTimeout(amHideTimer);
+    amHideTimer = setTimeout(() => el.classList.remove('visible'), 5200);
+  }
+
+  function scheduleNextAnsweringMachine() {
+    clearTimeout(amNextTimer);
+    const delayMs = (16 + Math.random() * 9) * 60 * 1000;
+    amNextTimer = setTimeout(() => {
+      showAnsweringMachineMessage();
+      scheduleNextAnsweringMachine();
+    }, delayMs);
+  }
+
+  function initLivingFeaturesV27() {
+    const cfg0 = currentState && currentState.config;
+    document.documentElement.classList.toggle('ag-lbg-code-glint', !cfg0 || cfg0.codeGlassGlint !== false);
+    document.documentElement.classList.toggle('ag-lbg-compact-meta', !cfg0 || cfg0.compactMetaRows !== false);
+
+    // 1. Focus Club Muffle on window blur/focus (strictly respects manual Club Muffled toggle!)
+    window.addEventListener('blur', () => {
+      const cfg = currentState && currentState.config;
+      if (!cfg || !cfg.enabled || cfg.ostAutoMuffleOnBlur === false) return;
+      if (ostPlaying && !ostMuffled) {
+        ostBlurMuffled = true;
+        applyOstAudioParams();
+      }
+    });
+    window.addEventListener('focus', () => {
+      if (ostBlurMuffled) {
+        ostBlurMuffled = false;
+        applyOstAudioParams();
+      }
+    });
+
+    // 2. Mascot Personality (Backspace streak sassy reaction + prompt counter)
+    const bsQuips = ['Передумал?', 'Стирай, бумага стерпит', 'Минус абзац — и ладно', 'Слова кончились?', 'Начинаем с чистого листа'];
+    document.addEventListener('keydown', (e) => {
+      lastUserActivityTs = Date.now();
+      document.documentElement.classList.remove('ag-lbg-afk-drift');
+      const cfg = currentState && currentState.config;
+      if (!cfg || !cfg.enabled) return;
+      if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+        const t = e.target;
+        if (t instanceof HTMLElement && (t.isContentEditable || t.tagName === 'TEXTAREA') && !t.closest('#ag-liquid-bg-studio')) {
+          sessionPromptCount++;
+        }
+      }
+      if (e.key === 'Backspace' && cfg.mascotPersonality !== false && !cfg.focusMode) {
+        const now = Date.now();
+        bsStreak = (now - bsLastTs < 420) ? (bsStreak + 1) : 1;
+        bsLastTs = now;
+        if (bsStreak === 11) {
+          bsStreak = 0;
+          const fab = document.getElementById(FAB_ID);
+          if (fab) {
+            fab.classList.remove('hm-fab-sassy');
+            void fab.offsetWidth;
+            fab.classList.add('hm-fab-sassy');
+          }
+          showFabWhisper(bsQuips[Math.floor(Math.random() * bsQuips.length)], 2400);
+        }
+      } else if (e.key !== 'Backspace') {
+        bsStreak = 0;
+      }
+    }, true);
+
+    // 3. AFK Night Drift + Code Glass Glint (zero per-frame getBoundingClientRect!)
+    let glintRaf = 0;
+    let lastGlintEv = null;
+    let lastGlintCard = null;
+    let lastGlintRect = null;
+    let lastGlintRectTs = 0;
+    document.addEventListener('pointermove', (e) => {
+      lastUserActivityTs = Date.now();
+      if (document.documentElement.classList.contains('ag-lbg-afk-drift')) {
+        document.documentElement.classList.remove('ag-lbg-afk-drift');
+      }
+      const cfg = currentState && currentState.config;
+      if (!cfg || !cfg.enabled || cfg.codeGlassGlint === false) return;
+      lastGlintEv = e;
+      if (glintRaf) return;
+      glintRaf = requestAnimationFrame(() => {
+        glintRaf = 0;
+        const ev = lastGlintEv;
+        if (!ev || !(ev.target instanceof HTMLElement)) return;
+        const card = ev.target.closest('.md-code-surface, [data-ag-lbg-code-card="1"], [data-ag-lbg-diff-card="1"]');
+        if (card instanceof HTMLElement) {
+          const now = performance.now();
+          if (card !== lastGlintCard || !lastGlintRect || now - lastGlintRectTs > 260) {
+            lastGlintCard = card;
+            lastGlintRect = card.getBoundingClientRect();
+            lastGlintRectTs = now;
+          }
+          card.style.setProperty('--lbg-cx', `${Math.round(ev.clientX - lastGlintRect.left)}px`);
+          card.style.setProperty('--lbg-cy', `${Math.round(ev.clientY - lastGlintRect.top)}px`);
+        } else {
+          lastGlintCard = null;
+        }
+      });
+    }, { passive: true });
+
+    setInterval(() => {
+      const cfg = currentState && currentState.config;
+      if (!cfg || !cfg.enabled || cfg.focusMode || cfg.afkDriftEnabled === false || document.hidden) {
+        document.documentElement.classList.remove('ag-lbg-afk-drift');
+        return;
+      }
+      if (Date.now() - lastUserActivityTs >= 120000) {
+        document.documentElement.classList.add('ag-lbg-afk-drift');
+      }
+    }, 15000);
+
+    // 4. 50 Blessings Answering Machine scheduler
+    scheduleNextAnsweringMachine();
+
+    // 5. Smart Text Dodge (purely event-driven on scroll/resize/drag — ZERO periodic elementsFromPoint micro-stutters!)
+    setTimeout(evaluateSmartTextDodge, 800);
+    setTimeout(scanWindowControls, 400);
+  }
+
+  let dodgeTimer = 0;
+  function scheduleSmartDodge(delayMs = 180) {
+    clearTimeout(dodgeTimer);
+    dodgeTimer = setTimeout(evaluateSmartTextDodge, delayMs);
+  }
+
+  function elementHasDirectText(el) {
+    for (let n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length >= 2) return true;
+    }
+    return false;
+  }
+
+  function hasReadableTextAtPoint(x, y) {
+    if (x < 4 || y < 4 || x > window.innerWidth - 4 || y > window.innerHeight - 4) return false;
+    const stack = document.elementsFromPoint(x, y);
+    for (const el of stack) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-fab-whisper, #ag-lbg-answering')) {
+        continue;
+      }
+      if (el.closest('aside, nav')) return false;
+      if (el.matches('p, li, pre, code, h1, h2, h3, h4, blockquote, td, th, button, a, img, .lbg-th-text, .md-code-surface, .files-changed-header, [data-ag-lbg-chat-text="1"], [data-ag-lbg-code="1"], [data-ag-lbg-user-bubble="1"], [data-ag-lbg-code-card="1"], [data-ag-lbg-diff-card="1"], [data-testid="worked-for-collapsible"], [data-testid="system-message-row"], [contenteditable="true"], textarea')) {
+        const txt = (el.textContent || '').trim();
+        if (txt.length >= 2 || el.tagName === 'IMG') return true;
+      }
+      if ((el.tagName === 'DIV' || el.tagName === 'SPAN') && elementHasDirectText(el)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function rectHitsText(left, top, width, height) {
+    const ys = [top + height * 0.24, top + height * 0.76];
+    const xs = [left + width * 0.14, left + width * 0.5, left + width * 0.86];
+    for (const y of ys) {
+      for (const x of xs) {
+        if (hasReadableTextAtPoint(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
+  function resetWidgetDodge(el) {
+    if (!el) return;
+    el.style.setProperty('--lbg-dodge-x', '0px');
+    el.style.setProperty('--lbg-dodge-y', '0px');
+    el.classList.remove('lbg-dodge-ghost');
+  }
+
+  function evaluateSmartTextDodge() {
+    const cfg = currentState && currentState.config;
+    const targets = [
+      document.getElementById(FAB_ID),
+      document.getElementById(MINI_PLAYER_ID),
+      document.getElementById('ag-lbg-answering'),
+    ].filter(Boolean);
+
+    if (!cfg || !cfg.enabled || cfg.smartTextDodge === false) {
+      for (const el of targets) resetWidgetDodge(el);
+      return;
+    }
+
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 800;
+
+    for (const el of targets) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.classList.contains('dragging') || el.matches(':hover')) continue;
+      if (el.id === MINI_PLAYER_ID && !el.classList.contains('visible')) { resetWidgetDodge(el); continue; }
+      if (el.id === 'ag-lbg-answering' && !el.classList.contains('visible')) { resetWidgetDodge(el); continue; }
+
+      const curDx = parseFloat(el.style.getPropertyValue('--lbg-dodge-x')) || 0;
+      const curDy = parseFloat(el.style.getPropertyValue('--lbg-dodge-y')) || 0;
+      const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.height < 10) continue;
+
+      // Compute widget's true home rectangle before any dodge translation
+      const baseL = r.left - curDx;
+      const baseT = r.top - curDy;
+
+      if (!rectHitsText(baseL, baseT, r.width, r.height)) {
+        resetWidgetDodge(el);
+        continue;
+      }
+
+      // Text/card is directly underneath! Slide smoothly into the nearest clear margin (right corridor first, then up/down)
+      let foundDx = null;
+      let foundDy = null;
+      const rightEdgeL = vw - r.width - 18;
+      const dxRight = Math.max(0, rightEdgeL - baseL);
+      const candidates = [
+        [dxRight, 0],
+        [Math.min(dxRight, Math.max(120, r.width + 24)), 0],
+        [dxRight, -54],
+        [dxRight, 54],
+        [0, -64],
+        [0, 64],
+      ];
+      for (const [dx, dy] of candidates) {
+        const nl = baseL + dx;
+        const nt = baseT + dy;
+        if (nl < 12 || nt < 44 || nl + r.width > vw - 8 || nt + r.height > vh - 12) continue;
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) continue;
+        if (!rectHitsText(nl, nt, r.width, r.height)) {
+          foundDx = Math.round(dx);
+          foundDy = Math.round(dy);
+          break;
+        }
+      }
+
+      if (foundDx !== null && foundDy !== null) {
+        el.style.setProperty('--lbg-dodge-x', `${foundDx}px`);
+        el.style.setProperty('--lbg-dodge-y', `${foundDy}px`);
+        el.classList.remove('lbg-dodge-ghost');
+      } else {
+        // No free side lane — smoothly fade into translucent ghost so text reads right through!
+        el.style.setProperty('--lbg-dodge-x', '0px');
+        el.style.setProperty('--lbg-dodge-y', '0px');
+        el.classList.add('lbg-dodge-ghost');
+      }
+    }
+  }
 
   async function boot() {
     ensureBaseStyles();
@@ -6512,6 +9096,15 @@
     startUsagePolling();
     startThoughtsPolling();
     scheduleNextChaos();
+    scheduleNextTextShiver();
+    setInterval(() => {
+      if (currentState && currentState.config && currentState.config.miamiCycle === true) {
+        applyMiamiCycleAtmosphere(currentState.config);
+      }
+    }, 5 * 60 * 1000);
+    setTimeout(updateChatScrollProgress, 600);
+    initComposerDraftGuard();
+    initLivingFeaturesV27();
     observer.observe(document.body, { childList: true, subtree: true });
     setTimeout(scheduleScan, 300);
     setTimeout(scheduleScan, 1200);

@@ -1,5 +1,6 @@
 param(
-    [switch]$Delay
+    [switch]$Delay,
+    [int]$DelaySeconds = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,11 +20,24 @@ function Write-Log($msg) {
     Write-Host $msg
 }
 
-if ($Delay) {
+if ($DelaySeconds -gt 0) {
+    Start-Sleep -Seconds $DelaySeconds
+} elseif ($Delay) {
     Start-Sleep -Milliseconds 1100
 }
 
 Write-Log '[LiquidGlassMiami] Stopping Antigravity processes to unlock app.asar...'
+$launchArgs = ''
+try {
+    $mainProc = Get-CimInstance Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' } |
+        Select-Object -First 1
+    if ($mainProc -and $mainProc.CommandLine) {
+        $cmdLine = [string]$mainProc.CommandLine
+        if ($cmdLine -match '^"[^"]+"\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
+        elseif ($cmdLine -match '^\S+\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
+    }
+} catch {}
 $procs = Get-Process -Name 'Antigravity' -ErrorAction SilentlyContinue
 if ($procs) {
     $procs | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -69,6 +83,10 @@ if (-not $patched) {
 
 if (Test-Path $exe) {
     Write-Log '[LiquidGlassMiami] Relaunching Antigravity...'
-    Start-Process $exe
+    if ($launchArgs) {
+        Start-Process $exe -ArgumentList $launchArgs
+    } else {
+        Start-Process $exe
+    }
 }
 if (-not $patched) { exit 1 }

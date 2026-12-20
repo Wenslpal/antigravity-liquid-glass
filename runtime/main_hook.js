@@ -332,9 +332,9 @@
       return hubs;
     }
 
-    async function fetchNativeLsQuotas() {
+    async function fetchNativeLsQuotas(force = false) {
       const now = Date.now();
-      if (cachedLsData && now - lastLsFetchMs < 9000) return cachedLsData;
+      if (!force && cachedLsData && now - lastLsFetchMs < 3000) return cachedLsData;
       const discovered = discoverNativeLsHubs();
       const hubs = [];
       if (cachedLsHub && cachedLsHub.port) {
@@ -345,50 +345,57 @@
       } else {
         hubs.push(...discovered);
       }
+      const parseGroupBuckets = (grp) => {
+        const buckets = (grp && Array.isArray(grp.buckets)) ? grp.buckets : [];
+        const b5h = buckets.find((b) => b && (b.window === '5h' || /5h/i.test(String(b.bucketId || '')))) || null;
+        const bWk = buckets.find((b) => b && (b.window === 'weekly' || /weekly/i.test(String(b.bucketId || '')))) || null;
+        const f5 = b5h && typeof b5h.remainingFraction === 'number' ? b5h.remainingFraction : null;
+        const fWk = bWk && typeof bWk.remainingFraction === 'number' ? bWk.remainingFraction : null;
+        return {
+          remaining5hPct: f5 != null ? Math.max(0, Math.min(100, f5 * 100)) : null,
+          remainingWeeklyPct: fWk != null ? Math.max(0, Math.min(100, fWk * 100)) : null,
+          reset5h: (b5h && b5h.resetTime) || null,
+          resetWeekly: (bWk && bWk.resetTime) || null,
+          desc5h: (b5h && b5h.description) || '',
+          descWeekly: (bWk && bWk.description) || '',
+        };
+      };
+
       for (const hub of hubs) {
         const hdr = hub.csrf ? { 'X-Codeium-Csrf-Token': hub.csrf } : {};
-        const statusRes = await httpPostJsonLocal(
-          hub.port,
-          '/exa.language_server_pb.LanguageServerService/GetUserStatus',
-          {},
-          hdr,
-          900
-        );
+        const [statusRes, quotaRes] = await Promise.all([
+          httpPostJsonLocal(hub.port, '/exa.language_server_pb.LanguageServerService/GetUserStatus', {}, hdr, 900),
+          httpPostJsonLocal(hub.port, '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary', {}, hdr, 900),
+        ]);
         if (!statusRes || !statusRes.userStatus) {
           if (cachedLsHub && cachedLsHub.port === hub.port) cachedLsHub = null;
           continue;
         }
         cachedLsHub = hub;
-        const quotaRes = await httpPostJsonLocal(
-          hub.port,
-          '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary',
-          {},
-          hdr,
-          900
-        );
         const us = statusRes.userStatus || {};
         const groups = (quotaRes && quotaRes.response && Array.isArray(quotaRes.response.groups))
           ? quotaRes.response.groups
           : [];
         const gemGroup = groups.find((g) => /gemini/i.test(String((g && g.displayName) || ''))) || groups[0] || null;
-        const buckets = (gemGroup && Array.isArray(gemGroup.buckets)) ? gemGroup.buckets : [];
-        const b5h = buckets.find((b) => b && (b.window === '5h' || /5h/i.test(String(b.bucketId || '')))) || null;
-        const bWk = buckets.find((b) => b && (b.window === 'weekly' || /weekly/i.test(String(b.bucketId || '')))) || null;
+        const claudeGroup = groups.find((g) => /claude|gpt|3p/i.test(String((g && g.displayName) || ''))) || null;
+        const gemParsed = parseGroupBuckets(gemGroup);
+        const claudeParsed = parseGroupBuckets(claudeGroup);
 
-        let frac5h = b5h && typeof b5h.remainingFraction === 'number' ? b5h.remainingFraction : null;
-        let reset5h = (b5h && b5h.resetTime) || null;
-        let fracWk = bWk && typeof bWk.remainingFraction === 'number' ? bWk.remainingFraction : null;
-        let resetWk = (bWk && bWk.resetTime) || null;
-
-        // Fallback to first Gemini model's quotaInfo if RetrieveUserQuotaSummary omits 5h bucket
-        if (frac5h == null) {
-          const cfgs = (us.cascadeModelConfigData && Array.isArray(us.cascadeModelConfigData.clientModelConfigs))
-            ? us.cascadeModelConfigData.clientModelConfigs
-            : [];
+        const cfgs = (us.cascadeModelConfigData && Array.isArray(us.cascadeModelConfigData.clientModelConfigs))
+          ? us.cascadeModelConfigData.clientModelConfigs
+          : [];
+        if (gemParsed.remaining5hPct == null) {
           const gemCfg = cfgs.find((c) => c && c.quotaInfo && typeof c.quotaInfo.remainingFraction === 'number' && /gemini/i.test(String(c.label || '')));
           if (gemCfg) {
-            frac5h = gemCfg.quotaInfo.remainingFraction;
-            reset5h = gemCfg.quotaInfo.resetTime || reset5h;
+            gemParsed.remaining5hPct = Math.max(0, Math.min(100, gemCfg.quotaInfo.remainingFraction * 100));
+            gemParsed.reset5h = gemCfg.quotaInfo.resetTime || gemParsed.reset5h;
+          }
+        }
+        if (claudeParsed.remaining5hPct == null) {
+          const clCfg = cfgs.find((c) => c && c.quotaInfo && typeof c.quotaInfo.remainingFraction === 'number' && /claude|gpt/i.test(String(c.label || '')));
+          if (clCfg) {
+            claudeParsed.remaining5hPct = Math.max(0, Math.min(100, clCfg.quotaInfo.remainingFraction * 100));
+            claudeParsed.reset5h = clCfg.quotaInfo.resetTime || claudeParsed.reset5h;
           }
         }
 
@@ -402,14 +409,18 @@
           planName: String(pi.planName || ''),
           availPromptCredits: ps.availablePromptCredits != null ? Number(ps.availablePromptCredits) : null,
           monthlyPromptCredits: pi.monthlyPromptCredits != null ? Number(pi.monthlyPromptCredits) : null,
-          remaining5hPct: frac5h != null ? Math.max(0, Math.min(100, frac5h * 100)) : null,
-          used5hPct: frac5h != null ? Math.max(0, Math.min(100, (1 - frac5h) * 100)) : null,
-          reset5h,
-          remainingWeeklyPct: fracWk != null ? Math.max(0, Math.min(100, fracWk * 100)) : null,
-          usedWeeklyPct: fracWk != null ? Math.max(0, Math.min(100, (1 - fracWk) * 100)) : null,
-          resetWeekly: resetWk,
-          desc5h: (b5h && b5h.description) || '',
-          descWeekly: (bWk && bWk.description) || '',
+          remaining5hPct: gemParsed.remaining5hPct,
+          used5hPct: gemParsed.remaining5hPct != null ? Math.max(0, Math.min(100, 100 - gemParsed.remaining5hPct)) : null,
+          reset5h: gemParsed.reset5h,
+          remainingWeeklyPct: gemParsed.remainingWeeklyPct,
+          usedWeeklyPct: gemParsed.remainingWeeklyPct != null ? Math.max(0, Math.min(100, 100 - gemParsed.remainingWeeklyPct)) : null,
+          resetWeekly: gemParsed.resetWeekly,
+          desc5h: gemParsed.desc5h,
+          descWeekly: gemParsed.descWeekly,
+          groups: {
+            gemini: gemParsed,
+            claude: claudeParsed,
+          },
           ts: now,
         };
         lastLsFetchMs = now;
@@ -603,6 +614,7 @@
           resetWeekly: (nativeLs && nativeLs.resetWeekly) || pool.weeklyResetTime || null,
           desc5h: (nativeLs && nativeLs.desc5h) || '',
           descWeekly: (nativeLs && nativeLs.descWeekly) || '',
+          groups: (nativeLs && nativeLs.groups) || null,
           cycle5h: {
             calls: Number(cycle5h.calls || 0),
             tokens: Number(cycle5h.tokens || 0),
@@ -636,27 +648,28 @@
       };
     }
 
-    async function collectUsageTelemetry() {
+    async function collectUsageTelemetry(opts = {}) {
+      const force = Boolean(opts && opts.force);
       const now = Date.now();
-      if (cachedUsagePayload && now - lastUsageFetchMs < 2000) {
+      if (!force && cachedUsagePayload && now - lastUsageFetchMs < 1500) {
         return cachedUsagePayload;
       }
       const cfg = readConfigSafe();
       const umSettings = readJsonFile(UM_SETTINGS_PATH, {});
       const snap = readJsonFile(UM_SNAPSHOT_PATH, null);
 
-      const nativeLs = await fetchNativeLsQuotas();
+      const nativeLs = await fetchNativeLsQuotas(force);
 
       let rawTel = null;
       if (cachedUmPort) {
-        rawTel = await httpGetJsonLocal(cachedUmPort, '/api/telemetry', 1200);
+        rawTel = await httpGetJsonLocal(cachedUmPort, '/api/telemetry', 280);
         if (!rawTel) cachedUmPort = 0;
       }
-      if (!rawTel && now - lastPortScanMs > 12000) {
+      if (!rawTel && !force && now - lastPortScanMs > 60000) {
         lastPortScanMs = now;
         const candidates = discoverUsageMonitorPorts();
         for (const p of candidates) {
-          const probe = await httpGetJsonLocal(p, '/api/telemetry', 1200);
+          const probe = await httpGetJsonLocal(p, '/api/telemetry', 280);
           if (probe && probe.quotas) {
             cachedUmPort = p;
             rawTel = probe;
@@ -882,18 +895,68 @@
           }
         }
 
+        const unquoteArg = (v) => {
+          if (typeof v !== 'string') return '';
+          let s = v.trim();
+          if (s.startsWith('"') && s.endsWith('"')) {
+            try { s = JSON.parse(s); } catch { s = s.slice(1, -1); }
+          }
+          return String(s || '').trim();
+        };
+
         const rawThoughts = [];
+        const rawActions = [];
+        let liveFocus = '';
         const startIdx = lastUserIdx >= 0 ? lastUserIdx + 1 : Math.max(0, entries.length - 25);
         for (let i = startIdx; i < entries.length; i++) {
           const e = entries[i];
           if (!e || e.type !== 'PLANNER_RESPONSE') continue;
           const txt = typeof e.thinking === 'string' ? e.thinking.trim() : '';
-          if (!txt) continue;
-          rawThoughts.push({
-            stepIndex: Number(e.step_index || i),
-            createdAt: String(e.created_at || ''),
-            original: txt.length > 4200 ? txt.slice(0, 4200) + '...' : txt,
-          });
+          if (txt) {
+            rawThoughts.push({
+              stepIndex: Number(e.step_index || i),
+              createdAt: String(e.created_at || ''),
+              original: txt.length > 4200 ? txt.slice(0, 4200) + '...' : txt,
+            });
+          }
+          if (Array.isArray(e.tool_calls)) {
+            for (const tc of e.tool_calls) {
+              if (!tc || typeof tc.name !== 'string') continue;
+              const nm = tc.name;
+              const args = (tc.args && typeof tc.args === 'object') ? tc.args : {};
+              if (nm === 'update_focus') {
+                const f = unquoteArg(args.focus);
+                if (f) liveFocus = f.slice(0, 64);
+                continue;
+              }
+              let act = null;
+              if (nm === 'read_file') {
+                const p = unquoteArg(args.Path);
+                const base = p ? path.basename(p) : 'файл';
+                act = { kind: 'read', verb: 'Читаю', target: base };
+              } else if (nm === 'edit_file') {
+                const p = unquoteArg(args.Path);
+                const base = p ? path.basename(p) : 'файл';
+                act = { kind: 'edit', verb: 'Правлю', target: base };
+              } else if (nm === 'write_file') {
+                const p = unquoteArg(args.Path);
+                const base = p ? path.basename(p) : 'файл';
+                act = { kind: 'write', verb: 'Пишу', target: base };
+              } else if (nm === 'run_command') {
+                const sum = unquoteArg(args.toolSummary) || 'команду';
+                act = { kind: 'cmd', verb: 'Запуск', target: sum.slice(0, 38) };
+              } else if (nm === 'search_web') {
+                const q = unquoteArg(args.query) || 'поиск';
+                act = { kind: 'web', verb: 'Ищу', target: q.slice(0, 34) };
+              }
+              if (act) {
+                const lastA = rawActions[rawActions.length - 1];
+                if (!lastA || lastA.kind !== act.kind || lastA.target !== act.target) {
+                  rawActions.push(act);
+                }
+              }
+            }
+          }
         }
 
         const recent = rawThoughts.slice(-6);
@@ -914,9 +977,17 @@
           turnKey,
           count: rawThoughts.length,
           thoughts,
+          actions: rawActions.slice(-6),
+          liveFocus,
           updatedAt: Math.round(st.mtimeMs),
         };
-        thoughtParseCache.set(cacheKey, { size: st.size, mtimeMs: st.mtimeMs, payload });
+        const hasUntranslated = wantRu && thoughts.some((t) => {
+          const txt = String(t.ru || '');
+          return txt.length > 20 && !isMostlyRussian(txt) && /[a-zA-Z]{5,}/.test(txt);
+        });
+        if (!hasUntranslated) {
+          thoughtParseCache.set(cacheKey, { size: st.size, mtimeMs: st.mtimeMs, payload });
+        }
         return payload;
       } catch (err) {
         return { ok: false, error: String(err && err.message ? err.message : err), thoughts: [] };
@@ -1446,7 +1517,7 @@
         return buildStatePayload();
       });
 
-      ipcMain.handle('liquid-bg:get-usage', () => collectUsageTelemetry());
+      ipcMain.handle('liquid-bg:get-usage', (_ev, opts) => collectUsageTelemetry(opts));
       ipcMain.handle('liquid-bg:get-live-thoughts', (_ev, opts) => getLiveThoughts(opts));
       ipcMain.handle('liquid-bg:load-effort-slider', () => loadEffortSliderCode());
       ipcMain.handle('liquid-bg:check-effort-update', () => checkEffortSliderUpdate());
@@ -1545,14 +1616,33 @@
       injectCspAllowlist(port);
       broadcastState();
 
+      const RELOAD_TRIGGER_PATH = path.join(DATA_DIR, 'reload.trigger');
       let lastConfigMtime = 0;
+      let lastReloadMtime = 0;
+      try {
+        if (fs.existsSync(RELOAD_TRIGGER_PATH)) {
+          lastReloadMtime = fs.statSync(RELOAD_TRIGGER_PATH).mtimeMs;
+        }
+      } catch {}
       const syncFromDisk = () => {
         try {
-          if (!fs.existsSync(CONFIG_PATH)) return;
-          const st = fs.statSync(CONFIG_PATH);
-          if (st.mtimeMs !== lastConfigMtime) {
-            lastConfigMtime = st.mtimeMs;
-            broadcastState();
+          if (fs.existsSync(CONFIG_PATH)) {
+            const st = fs.statSync(CONFIG_PATH);
+            if (st.mtimeMs !== lastConfigMtime) {
+              lastConfigMtime = st.mtimeMs;
+              broadcastState();
+            }
+          }
+          if (fs.existsSync(RELOAD_TRIGGER_PATH)) {
+            const rst = fs.statSync(RELOAD_TRIGGER_PATH);
+            if (rst.mtimeMs !== lastReloadMtime) {
+              lastReloadMtime = rst.mtimeMs;
+              for (const win of BrowserWindow.getAllWindows()) {
+                if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+                  win.webContents.reloadIgnoringCache();
+                }
+              }
+            }
           }
         } catch {}
       };
