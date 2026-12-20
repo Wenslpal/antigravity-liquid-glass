@@ -94,7 +94,7 @@
   };
 
   const TEXT_STYLES = {
-    hotline: 'Hotline Miami',
+    hotline: 'Miami 3D',
     liquid: 'Liquid Glass',
     clean: 'Crisp Clean',
   };
@@ -375,6 +375,10 @@
   let usageHoverCloseTimer = null;
   let updateStatus = null;
   let updateBusy = false;
+  let effortUpdateStatus = null;
+  let effortUpdateBusy = false;
+  let effortLoaded = false;
+  let effortActive = false;
   let audioMasterNode = null;
   let eraseStreak = 0;
   let lastEraseTs = 0;
@@ -1182,6 +1186,8 @@
     const maskSrc = getHmSprite(`mask_${maskKey}`);
     const showName = !cfg || cfg.showAccountName !== false;
     const accName = (usageData && usageData.account && usageData.account.name) || 'Liquid Glass';
+    const isBusy = Boolean(usageData && usageData.isRunning);
+    const isFocus = Boolean(cfg && cfg.focusMode);
 
     const fab = document.getElementById(FAB_ID);
     if (fab) {
@@ -1189,14 +1195,38 @@
       const avatarHtml = maskSrc
         ? `<img src="${maskSrc}" alt="${maskKey}" class="hm-fab-mask" />`
         : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18"/></svg>`;
-      const subText = ostPlaying ? 'OST LIVE' : (maskDef ? maskDef.label : 'MIAMI');
+      const subText = isFocus ? 'FOCUS' : (ostPlaying ? 'OST LIVE' : (isBusy ? 'AI ACTIVE' : (maskDef ? maskDef.label : 'MIAMI')));
+      const dotCls = isFocus ? 'focus' : (isBusy ? 'busy' : '');
       fab.innerHTML = `
-        <span class="hm-fab-avatar">${avatarHtml}</span>
+        <span class="hm-fab-avatar">${avatarHtml}<span class="hm-fab-dot ${dotCls}"></span></span>
         <span class="hm-fab-meta">
           <span class="hm-fab-user">${escHtml(accName)}</span>
           <span class="hm-fab-sub">${escHtml(subText)}</span>
         </span>
+        <span class="hm-fab-quick">
+          <button class="hm-fab-qbtn ${ostPlaying ? 'on' : ''}" data-qact="ost" title="OST Play/Pause">
+            ${ostPlaying
+              ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>'
+              : '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>'}
+          </button>
+          <button class="hm-fab-qbtn ${isFocus ? 'on' : ''}" data-qact="focus" title="Focus Mode (Ctrl+Shift+H)">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/></svg>
+          </button>
+          <button class="hm-fab-qbtn" data-qact="chaos" title="Random Miami Vibe">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          </button>
+        </span>
       `;
+      fab.querySelectorAll('[data-qact]').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = btn.getAttribute('data-qact');
+          if (act === 'ost') ostTogglePlay();
+          else if (act === 'focus') toggleFocusMode();
+          else if (act === 'chaos') triggerChaosEvent(true);
+        });
+      });
     }
 
     const hudMask = document.getElementById('ag-hm-hud-mask');
@@ -1921,89 +1951,107 @@
         line-height: 1.4 !important;
       }
 
-      /* === HOTLINE MIAMI 2: WRONG NUMBER 3D SWINGING EXTRUSION TEXT MODE === */
+      /* === HOTLINE MIAMI 2: "THE EDITOR" SCULPTED 3D CHROMATIC EXTRUSION === */
       html.ag-lbg-enabled.ag-lbg-txt-hotline li[data-ag-lbg-chat-text="1"] {
         padding-left: 6px;
       }
 
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] {
-        color: #f8fbff !important;
+        color: #f6f8ff !important;
         text-shadow:
-          -0.6px 0 0 rgba(0, 245, 255, 0.28),
-          0.9px 0.9px 0 rgba(255, 42, 133, 0.34),
-          0 2px 8px rgba(0, 0, 0, 0.90);
+          0 1px 0 rgba(20, 6, 36, 0.72),
+          0 2px 10px rgba(0, 0, 0, 0.88);
       }
 
+      /* Headings: chunky "THE EDITOR" 3D perspective bevel, dark indigo-violet slab extrusion, clean neon rim, zero blurry soup */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
         display: inline-block;
-        margin: 2px 4px;
+        margin: 4px 2px 6px 2px;
         transform-style: preserve-3d;
-        transform-origin: center 55%;
-        color: #ffffff !important;
-        -webkit-text-fill-color: #ffffff !important;
-        font-weight: 800 !important;
-        letter-spacing: 0.03em;
-        background-image: linear-gradient(90deg, #ff2a85, #ffe600, #00f5ff, #c026d3, #ff2a85) !important;
-        background-size: 260% 3px !important;
-        background-repeat: repeat-x !important;
+        transform-origin: left center;
+        color: #fff2ff !important;
+        -webkit-text-fill-color: #fff2ff !important;
+        font-weight: 900 !important;
+        letter-spacing: 0.045em;
+        -webkit-text-stroke: 0.55px rgba(24, 6, 42, 0.92);
+        background-image: linear-gradient(90deg, #ff2a85 0%, #c026d3 42%, #00f5ff 78%, #ff2a85 100%) !important;
+        background-size: 220% 2.5px !important;
+        background-repeat: no-repeat !important;
         background-position: 0% 100% !important;
+        padding: 0 4px 5px 1px;
         text-shadow:
-          -1.5px -1px 0 rgba(0, 245, 255, 0.95),
-          1px 1px 0 #ff2a85,
-          2px 2px 0 #e11d74,
-          3px 3px 0 #b81d7a,
-          4px 4px 0 #7e22ce,
-          5px 5px 0 #4c1d95,
-          6px 6px 0 #1e1038,
-          0 0 18px rgba(255, 42, 133, 0.72),
-          0 0 30px rgba(0, 245, 255, 0.42);
-        padding: 0 4px 6px 4px;
-        animation: agLbgHotlineUnderline 2.8s linear infinite;
+          -1px -1px 0 #7ef9ff,
+          0 -1px 0 rgba(255, 210, 255, 0.85),
+          0.8px 1px 0 #e040fb,
+          1.6px 2px 0 #b829d8,
+          2.4px 3px 0 #8b1fa9,
+          3.2px 4px 0 #5b187a,
+          4.0px 5px 0 #340e4d,
+          4.8px 6px 0 #190628,
+          5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
+          0 0 14px rgba(255, 42, 133, 0.42);
+        animation: agLbgHotlineUnderline 5.5s linear infinite;
       }
 
+      /* Bold phrases: crisp sculpted 3D lilac-pink face + deep violet 3D extrusion — ZERO ugly rainbow underline! */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b {
         display: inline;
-        color: #fff9ff !important;
-        -webkit-text-fill-color: #fff9ff !important;
+        color: #fbe8ff !important;
+        -webkit-text-fill-color: #fbe8ff !important;
         font-weight: 800 !important;
-        background-image: linear-gradient(90deg, #ff2a85 0%, #ffe600 35%, #00f5ff 70%, #ff2a85 100%) !important;
-        background-size: 240% 2.5px !important;
-        background-repeat: repeat-x !important;
-        background-position: 0% 100% !important;
-        padding: 0 1px 2px 1px;
-        -webkit-box-decoration-break: clone;
-        box-decoration-break: clone;
+        letter-spacing: 0.015em;
+        background: none !important;
+        background-image: none !important;
+        padding: 0 1px;
+        -webkit-text-stroke: 0.35px rgba(24, 6, 40, 0.85);
         text-shadow:
-          -1.2px -0.8px 0 rgba(0, 245, 255, 0.90),
-          1px 1px 0 #ff2a85,
-          2px 2px 0 #c026d3,
-          3px 3px 0 #6b21a8,
-          4px 4px 0 #240c45,
-          0 0 14px rgba(255, 42, 133, 0.58),
-          0 0 22px rgba(0, 245, 255, 0.34);
+          -0.6px -0.6px 0 rgba(126, 249, 255, 0.72),
+          0.6px 0.9px 0 #d946ef,
+          1.2px 1.8px 0 #9333ea,
+          1.8px 2.7px 0 #4c1d95,
+          2.4px 3.6px 0 #1a0630,
+          0 2px 8px rgba(0, 0, 0, 0.82);
+        transition: color 0.18s ease, text-shadow 0.18s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong:hover,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b:hover {
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+        text-shadow:
+          -0.8px -0.8px 0 #00f5ff,
+          0.8px 1px 0 #ff2a85,
+          1.6px 2px 0 #c026d3,
+          2.4px 3px 0 #581c87,
+          3.2px 4px 0 #18052a,
+          0 0 12px rgba(255, 42, 133, 0.55);
       }
 
+      /* Links: sharp cyan 3D bevel + subtle hover glow, no screaming yellow underline */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] a {
-        color: #9bf8ff !important;
-        -webkit-text-fill-color: #9bf8ff !important;
-        background-image: linear-gradient(90deg, #00f5ff 0%, #ff2a85 50%, #ffe600 100%) !important;
-        background-size: 240% 2px !important;
-        background-repeat: repeat-x !important;
-        background-position: 0% 100% !important;
-        padding-bottom: 2px;
+        color: #7ef9ff !important;
+        -webkit-text-fill-color: #7ef9ff !important;
+        background: none !important;
+        border-bottom: 1px solid rgba(0, 245, 255, 0.42);
+        padding-bottom: 1px;
         text-shadow:
-          1px 1px 0 rgba(255, 42, 133, 0.72),
-          2px 2px 0 rgba(88, 28, 135, 0.72),
-          0 0 12px rgba(0, 245, 255, 0.55);
-        animation: agLbgHotlineUnderline 3.2s linear infinite;
+          0.8px 1.2px 0 #3b0764,
+          1.6px 2.4px 0 #160428,
+          0 0 10px rgba(0, 245, 255, 0.35);
+        transition: color 0.16s ease, border-color 0.16s ease, text-shadow 0.16s ease;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] a:hover {
+        color: #ffffff !important;
+        -webkit-text-fill-color: #ffffff !important;
+        border-bottom-color: #ff2a85;
+        text-shadow: 0.8px 1.2px 0 #ff2a85, 1.6px 2.4px 0 #3b0764, 0 0 14px rgba(0, 245, 255, 0.65);
       }
 
-      /* Authentic Hotline Miami slow hypnotic sway ONLY on headings (keeps 60fps smooth!) */
+      /* Authentic Hotline Miami slow 3D perspective tilt on headings ("THE EDITOR" rock) */
       html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
         animation:
-          agLbgHotlineUnderline 4.2s linear infinite,
-          agLbgHm2Swing3DHeading 6.4s ease-in-out infinite;
+          agLbgHotlineUnderline 6s linear infinite,
+          agLbgHm2Swing3DHeading 6.8s ease-in-out infinite;
       }
 
       @keyframes agLbgHotlineSlide {
@@ -2012,86 +2060,36 @@
       }
       @keyframes agLbgHotlineUnderline {
         0% { background-position: 0% 100%; }
-        100% { background-position: 240% 100%; }
-      }
-      @keyframes agLbgHm2BodyDepth3D {
-        0%, 100% {
-          text-shadow:
-            -0.6px 0 0 rgba(0, 245, 255, 0.24),
-            0.8px 0.8px 0 rgba(255, 42, 133, 0.28),
-            0 2px 8px rgba(0, 0, 0, 0.90);
-        }
-        50% {
-          text-shadow:
-            -0.8px 0 0 rgba(0, 245, 255, 0.34),
-            1.1px 1px 0 rgba(255, 42, 133, 0.36),
-            0 2px 8px rgba(0, 0, 0, 0.90);
-        }
+        100% { background-position: 220% 100%; }
       }
       @keyframes agLbgHm2Swing3DHeading {
         0%, 100% {
-          transform: rotateZ(-0.85deg) translateY(0px);
+          transform: perspective(480px) rotateX(6deg) rotateY(-4.5deg) rotateZ(-0.9deg) translateY(0px);
           text-shadow:
-            -1.2px -0.6px 0 rgba(0, 245, 255, 0.92),
-            1px 1px 0 #ff2a85,
-            2px 2px 0 #c026d3,
-            3px 3px 0 #6b21a8,
-            4px 4px 0 #240c45,
-            0 0 16px rgba(255, 42, 133, 0.62),
-            0 0 26px rgba(0, 245, 255, 0.36);
+            -1px -1px 0 #7ef9ff,
+            0 -1px 0 rgba(255, 210, 255, 0.85),
+            0.8px 1px 0 #e040fb,
+            1.6px 2px 0 #b829d8,
+            2.4px 3px 0 #8b1fa9,
+            3.2px 4px 0 #5b187a,
+            4.0px 5px 0 #340e4d,
+            4.8px 6px 0 #190628,
+            5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
+            0 0 14px rgba(255, 42, 133, 0.44);
         }
         50% {
-          transform: rotateZ(0.85deg) translateY(-1.2px);
+          transform: perspective(480px) rotateX(3deg) rotateY(4.5deg) rotateZ(0.85deg) translateY(-1.5px);
           text-shadow:
-            1.2px -0.6px 0 rgba(255, 42, 133, 0.92),
-            -1px 1px 0 #00f5ff,
-            -2px 2px 0 #38bdf8,
-            -3px 3px 0 #6b21a8,
-            -4px 4px 0 #240c45,
-            0 0 16px rgba(0, 245, 255, 0.62),
-            0 0 26px rgba(255, 42, 133, 0.38);
-        }
-      }
-      @keyframes agLbgHm2Shadow3DStrong {
-        0%, 100% {
-          text-shadow:
-            -1.2px -0.8px 0 rgba(0, 245, 255, 0.92),
-            1px 1px 0 #ff2a85,
-            2px 2px 0 #c026d3,
-            3px 3px 0 #6b21a8,
-            4px 4px 0 #240c45,
-            0 0 14px rgba(255, 42, 133, 0.58),
-            0 0 22px rgba(0, 245, 255, 0.34);
-        }
-        25% {
-          text-shadow:
-            0 -1px 0 rgba(255, 230, 0, 0.82),
-            0 1px 0 #ff2a85,
-            0 2px 0 #c026d3,
-            0 3px 0 #6b21a8,
-            0 4px 0 #240c45,
-            0 0 14px rgba(192, 38, 211, 0.55),
-            0 0 22px rgba(0, 245, 255, 0.35);
-        }
-        50% {
-          text-shadow:
-            1.2px -0.8px 0 rgba(255, 42, 133, 0.92),
-            -1px 1px 0 #00f5ff,
-            -2px 2px 0 #38bdf8,
-            -3px 3px 0 #6b21a8,
-            -4px 4px 0 #240c45,
-            0 0 14px rgba(0, 245, 255, 0.60),
-            0 0 22px rgba(255, 42, 133, 0.36);
-        }
-        75% {
-          text-shadow:
-            0 -1px 0 rgba(0, 245, 255, 0.85),
-            0 1px 0 #ff2a85,
-            0 2px 0 #c026d3,
-            0 3px 0 #6b21a8,
-            0 4px 0 #240c45,
-            0 0 14px rgba(255, 42, 133, 0.55),
-            0 0 22px rgba(0, 245, 255, 0.35);
+            1px -1px 0 #ff4fa3,
+            0 -1px 0 rgba(210, 250, 255, 0.85),
+            -0.8px 1px 0 #38bdf8,
+            -1.6px 2px 0 #818cf8,
+            -2.4px 3px 0 #7e22ce,
+            -3.2px 4px 0 #581c87,
+            -4.0px 5px 0 #340e4d,
+            -4.8px 6px 0 #190628,
+            -5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
+            0 0 14px rgba(0, 245, 255, 0.44);
         }
       }
 
@@ -2843,47 +2841,89 @@
       }
 
       /* Floating Studio Trigger Pill */
-      /* Alive Draggable Mascot Bubble + Account Badge (never collides with Settings!) */
+      /* Alive Draggable Mascot Bubble — true translucent Liquid Glass capsule + live status + quick-actions on hover */
       #ag-liquid-bg-fab {
         position: fixed; right: 22px; bottom: 20px; z-index: 2147482900;
-        height: 44px; min-width: 44px; padding: 4px 12px 4px 6px;
+        height: 46px; min-width: 46px; padding: 5px 12px 5px 6px;
         border-radius: 999px;
-        border: 1px solid rgba(255, 255, 255, 0.24);
-        background: linear-gradient(135deg, rgba(16, 20, 34, 0.78), rgba(28, 16, 40, 0.76));
-        backdrop-filter: blur(18px) saturate(1.85); -webkit-backdrop-filter: blur(18px) saturate(1.85);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(0, 0, 0, 0.10) 100%),
+          linear-gradient(135deg, rgba(14, 18, 32, 0.52), rgba(28, 12, 40, 0.48));
+        backdrop-filter: blur(22px) saturate(2.1); -webkit-backdrop-filter: blur(22px) saturate(2.1);
         box-shadow:
-          0 8px 26px rgba(0, 0, 0, 0.48),
-          0 0 calc(14px + var(--lbg-bass, 0) * 22px) color-mix(in srgb, var(--hm-c1, #ff2a85) 30%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.28);
-        cursor: grab; display: inline-flex; align-items: center; gap: 8px;
-        color: #f8fbff; opacity: 0.96;
-        transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.08 + var(--lbg-bass, 0) * 0.07));
-        transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s ease;
+          0 10px 30px rgba(0, 0, 0, 0.44),
+          0 0 calc(16px + var(--lbg-bass, 0) * 26px) color-mix(in srgb, var(--hm-c1, #ff2a85) 28%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.38),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+        cursor: grab; display: inline-flex; align-items: center; gap: 9px;
+        color: #f8fbff; opacity: 0.96; overflow: visible;
+        transform: scale(calc(1 + var(--lbg-bpm-boost, 0) * 0.07 + var(--lbg-bass, 0) * 0.08));
+        transition: box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s ease, padding 0.22s ease;
         user-select: none; -webkit-app-region: no-drag;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       }
-      #ag-liquid-bg-fab.compact { padding: 4px; width: 44px; justify-content: center; gap: 0; }
-      #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 45%, transparent); }
+      #ag-liquid-bg-fab.compact { padding: 5px; width: 46px; justify-content: center; gap: 0; }
+      #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent); }
       #ag-liquid-bg-fab::before {
         content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.3px;
-        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), rgba(255, 255, 255, 0.35), var(--hm-c2, #00f5ff));
+        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), rgba(255, 255, 255, 0.45), var(--hm-c2, #00f5ff));
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude;
-        pointer-events: none; animation: agLbgBorderSpin 6s linear infinite; opacity: 0.85;
+        pointer-events: none; animation: agLbgBorderSpin 6s linear infinite; opacity: 0.88;
       }
       #ag-liquid-bg-fab:hover {
         opacity: 1;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.56), 0 0 22px color-mix(in srgb, var(--hm-c2, #00f5ff) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+        box-shadow:
+          0 12px 34px rgba(0, 0, 0, 0.56),
+          0 0 24px color-mix(in srgb, var(--hm-c2, #00f5ff) 40%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.45);
       }
       #ag-liquid-bg-fab .hm-fab-avatar {
-        width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-        background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent), rgba(10, 12, 22, 0.72));
-        border: 1px solid rgba(255, 255, 255, 0.18); flex-shrink: 0; overflow: hidden;
+        width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative;
+        background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.1)), rgba(10, 12, 22, 0.62));
+        border: 1px solid rgba(255, 255, 255, 0.24); flex-shrink: 0;
+        box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.25);
       }
-      #ag-liquid-bg-fab .hm-fab-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; text-align: left; max-width: 124px; }
+      #ag-liquid-bg-fab .hm-fab-dot {
+        position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%;
+        background: #34d399; border: 1.5px solid rgba(10, 14, 24, 0.92);
+        box-shadow: 0 0 8px #34d399;
+      }
+      #ag-liquid-bg-fab .hm-fab-dot.busy { background: #ff2a85; box-shadow: 0 0 10px #ff2a85; animation: agLbgPulseDot 1.1s ease-in-out infinite; }
+      #ag-liquid-bg-fab .hm-fab-dot.focus { background: #38bdf8; box-shadow: 0 0 8px #38bdf8; }
+      #ag-liquid-bg-fab .hm-fab-meta { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.18; text-align: left; max-width: 126px; }
       #ag-liquid-bg-fab.compact .hm-fab-meta { display: none; }
-      #ag-liquid-bg-fab .hm-fab-user { font-size: 11.5px; font-weight: 700; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
-      #ag-liquid-bg-fab .hm-fab-sub { font-size: 9.5px; font-weight: 600; color: color-mix(in srgb, var(--hm-c2, #00f5ff) 85%, #e2e8f0); letter-spacing: 0.04em; text-transform: uppercase; }
+      #ag-liquid-bg-fab .hm-fab-user { font-size: 11.5px; font-weight: 700; color: #ffffff; letter-spacing: 0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 124px; }
+      #ag-liquid-bg-fab .hm-fab-sub {
+        font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+        background: linear-gradient(90deg, var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85));
+        -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+      }
+      #ag-liquid-bg-fab .hm-fab-quick {
+        display: inline-flex; align-items: center; gap: 3px;
+        max-width: 0; opacity: 0; overflow: hidden; margin-left: 0;
+        transition: max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, margin-left 0.22s ease;
+      }
+      #ag-liquid-bg-fab:hover .hm-fab-quick { max-width: 90px; opacity: 1; margin-left: 2px; }
+      #ag-liquid-bg-fab.compact .hm-fab-quick { display: none; }
+      .hm-fab-qbtn {
+        width: 24px; height: 24px; border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08);
+        color: #eef4ff; display: inline-flex; align-items: center; justify-content: center;
+        cursor: pointer; padding: 0; transition: background-color 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+      }
+      .hm-fab-qbtn:hover { background: rgba(255, 255, 255, 0.22); border-color: var(--hm-c2, #00f5ff); color: #fff; }
+      .hm-fab-qbtn:active { transform: scale(0.9); }
+      .hm-fab-qbtn.on { background: color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent); border-color: var(--hm-c1, #ff2a85); color: #fff; }
+
+      /* Integrated Liquid Glass Miami skin over Effort Slider (only when enabled) */
+      html.ag-lbg-enabled .ces-section {
+        border-radius: 12px !important;
+        background: linear-gradient(135deg, rgba(16, 20, 36, 0.54), rgba(26, 14, 40, 0.52)) !important;
+        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+      }
       #ag-liquid-bg-fab.anim-spin .hm-fab-mask { animation: agLbgFabSpin 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
       #ag-liquid-bg-fab.anim-glitch .hm-fab-mask { animation: agLbgFabGlitch 0.42s steps(3); }
       #ag-liquid-bg-fab.anim-pop { animation: agLbgFabPop 0.48s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -3924,9 +3964,9 @@
     docEl.classList.toggle('ag-lbg-sidebar-glow', cfg.sidebarGlow !== false);
     docEl.classList.toggle('ag-lbg-composer-always', cfg.composerAlwaysGlow !== false);
     docEl.classList.toggle('ag-lbg-scanlines', Boolean(cfg.hmScanlines));
-    const hudOn = cfg.usageHud !== false && typeof api.getUsage === 'function';
+    const hudOn = cfg.usageHud === true && typeof api.getUsage === 'function';
     docEl.classList.toggle('ag-lbg-usage-hud', hudOn);
-    docEl.classList.toggle('ag-lbg-hide-ext-um', hudOn && cfg.hideExternalUsageBar !== false);
+    docEl.classList.toggle('ag-lbg-hide-ext-um', cfg.hideExternalUsageBar !== false);
   }
 
   function applyState(state, shouldRerenderStudio = true) {
@@ -4021,6 +4061,8 @@
     const af = document.getElementById(AI_FEED_ID);
     if (af && cfg.aiFeedPos) applySavedPos(af, cfg.aiFeedPos);
     if (state.updateStatus) updateStatus = state.updateStatus;
+    if (state.effortUpdateStatus) effortUpdateStatus = state.effortUpdateStatus;
+    void syncEffortSliderRuntime(cfg);
     updateMaskVisuals();
     renderUsageHud();
     renderMiniPlayer();
@@ -4279,18 +4321,109 @@
   async function pollUsageOnce() {
     if (document.hidden) return;
     const cfg = currentState && currentState.config;
-    if (!cfg || !cfg.enabled || cfg.usageHud === false) return;
+    if (!cfg || !cfg.enabled) return;
+    if (cfg.usageHud !== true && cfg.aiFeedEnabled === false && cfg.showAccountName === false) return;
     if (typeof api.getUsage !== 'function') return;
     try {
       const res = await api.getUsage();
       if (res && res.ok) {
         usageData = res;
         updateMaskVisuals();
-        renderUsageHud();
+        if (cfg.usageHud === true) renderUsageHud();
         updateAiFeedFromUsage(res);
         checkAutoProjectProfile(res.activeTitle || '');
       }
     } catch {}
+  }
+
+  // --- Integrated Reasoning Effort Slider Runtime (1-click toggle + auto-update) ---
+  async function syncEffortSliderRuntime(cfg) {
+    if (!cfg) return;
+    const wantOn = cfg.enabled !== false && cfg.effortSliderEnabled !== false;
+    const wantMotion = cfg.effortMotion || 'full';
+    const wantTicks = cfg.effortTicks || 'highlight';
+
+    if (!wantOn) {
+      if (window.__agCodexEffortSliderInstance && typeof window.__agCodexEffortSliderInstance.stop === 'function') {
+        try { window.__agCodexEffortSliderInstance.stop(); } catch {}
+      }
+      effortActive = false;
+      return;
+    }
+
+    if (!window.AntigravityCodexEffortSlider && typeof api.loadEffortSlider === 'function') {
+      if (!effortLoaded) {
+        effortLoaded = true;
+        try {
+          let loaded = await api.loadEffortSlider();
+          if ((!loaded || !loaded.ok || !loaded.code) && typeof api.applyEffortUpdate === 'function') {
+            await api.applyEffortUpdate({ force: true });
+            loaded = await api.loadEffortSlider();
+          }
+          if (loaded && loaded.ok && loaded.code) {
+            window.__agCodexEffortSliderDisableAutoBoot = true;
+            // Execute in main renderer world so React Fiber hooks work natively
+            (0, eval)(loaded.code);
+          } else {
+            effortLoaded = false;
+          }
+        } catch (err) {
+          effortLoaded = false;
+          console.error('[LiquidGlassMiami] Effort Slider load error:', err);
+        }
+      }
+    }
+
+    const mod = window.AntigravityCodexEffortSlider;
+    if (!mod) return;
+    try {
+      if (typeof mod.writeSettings === 'function') {
+        const cur = typeof mod.readSettings === 'function' ? mod.readSettings(window) : {};
+        if (cur.motion !== wantMotion || cur.ticks !== wantTicks) {
+          mod.writeSettings({ motion: wantMotion, ticks: wantTicks }, window, { fromRemote: true });
+        }
+      }
+      if (!window.__agCodexEffortSliderInstance && typeof mod.installCodexEffortSlider === 'function') {
+        mod.installCodexEffortSlider({ document, window });
+      }
+      effortActive = Boolean(window.__agCodexEffortSliderInstance);
+    } catch (err) {
+      console.error('[LiquidGlassMiami] Effort Slider sync error:', err);
+    }
+  }
+
+  async function runEffortUpdate(force = false) {
+    if (typeof api.applyEffortUpdate !== 'function') {
+      showToast('Run reapply.ps1 once to activate integrated Effort Slider');
+      return;
+    }
+    if (effortUpdateBusy) return;
+    effortUpdateBusy = true;
+    showToast('Checking Effort Slider upstream release...');
+    if (studioOpen) renderStudio();
+    try {
+      const res = await api.applyEffortUpdate({ force });
+      if (!res || !res.ok) {
+        showToast(`Effort Slider error: ${(res && res.error) || 'network'}`);
+        return;
+      }
+      if (res.alreadyUpToDate && !force) {
+        showToast(`Effort Slider up to date (v${res.version})`);
+        return;
+      }
+      // Reload newly downloaded module cleanly in place
+      if (window.__agCodexEffortSliderInstance && typeof window.__agCodexEffortSliderInstance.stop === 'function') {
+        try { window.__agCodexEffortSliderInstance.stop(); } catch {}
+      }
+      delete window.AntigravityCodexEffortSlider;
+      effortLoaded = false;
+      effortActive = false;
+      await syncEffortSliderRuntime(currentState && currentState.config);
+      showToast(`Effort Slider updated to v${res.version}`);
+    } finally {
+      effortUpdateBusy = false;
+      if (studioOpen) renderStudio();
+    }
   }
 
   function startUsagePolling() {
@@ -5075,23 +5208,48 @@
                   : `Up to date on v${escHtml(localVer)} (${escHtml(updateStatus.remoteShortSha || 'main')})`)
               : `Check error: ${escHtml(updateStatus.error || 'offline')}`)
           : `Installed v${escHtml(localVer)} — repo Wenslpal/antigravity-liquid-glass`;
+      const effortVer = (effortUpdateStatus && effortUpdateStatus.localVersion) || (currentState && currentState.effortVersion) || '1.5.3';
+      const effortLine = effortUpdateStatus
+        ? (effortUpdateStatus.ok
+            ? (effortUpdateStatus.updateAvailable
+                ? `Upstream v${escHtml(effortUpdateStatus.remoteVersion)} ready (installed v${escHtml(effortVer)})`
+                : `Effort Slider v${escHtml(effortVer)} up to date`)
+            : `Effort check: ${escHtml(effortUpdateStatus.error || 'offline')}`)
+        : `Integrated Effort Slider v${escHtml(effortVer)} (auto-updates from GitHub)`;
       bodyHtml = `
+        <div class="lbg-section">Integrated Reasoning Effort Slider</div>
+        <div class="lbg-toggles">
+          <button class="lbg-chip ${cfg.effortSliderEnabled !== false ? 'active' : ''}" id="lbg-eff-en">Effort Slider ${cfg.effortSliderEnabled !== false ? 'ON' : 'OFF'}</button>
+          <button class="lbg-chip ${cfg.effortAutoUpdate !== false ? 'active' : ''}" id="lbg-eff-auto">Auto-Update</button>
+          <button class="lbg-btn-sm" id="lbg-eff-upd" ${effortUpdateBusy ? 'disabled' : ''}>${effortUpdateBusy ? 'Syncing...' : 'Update Slider'}</button>
+        </div>
+        <div class="lbg-seg" style="margin-bottom:6px;">
+          <button data-eff-motion="full" class="${(cfg.effortMotion || 'full') === 'full' ? 'active' : ''}">Full FX</button>
+          <button data-eff-motion="fast" class="${cfg.effortMotion === 'fast' ? 'active' : ''}">Fast</button>
+          <button data-eff-motion="quick" class="${cfg.effortMotion === 'quick' ? 'active' : ''}">Minimal</button>
+        </div>
+        <div class="lbg-seg" style="margin-bottom:6px;">
+          <button data-eff-ticks="highlight" class="${(cfg.effortTicks || 'highlight') === 'highlight' ? 'active' : ''}">Bright Ticks</button>
+          <button data-eff-ticks="dim" class="${cfg.effortTicks === 'dim' ? 'active' : ''}">Uniform</button>
+          <button data-eff-ticks="hidden" class="${cfg.effortTicks === 'hidden' ? 'active' : ''}">Hidden</button>
+        </div>
+        <div style="font-size:10px;opacity:0.66;margin-bottom:10px;">${effortLine}</div>
+
         <div class="lbg-section">Usage HUD, AI Mission Feed &amp; Bubble</div>
         <div class="lbg-toggles">
-          <button class="lbg-chip ${cfg.usageHud !== false ? 'active' : ''}" id="lbg-hud-en">Usage HUD</button>
+          <button class="lbg-chip ${cfg.usageHud === true ? 'active' : ''}" id="lbg-hud-en">Usage HUD</button>
           <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Old UM Bar</button>
           <button class="lbg-chip ${cfg.aiFeedEnabled !== false ? 'active' : ''}" id="lbg-hud-aifeed">AI Feed (Auto-RU)</button>
           <button class="lbg-chip ${cfg.showAccountName !== false ? 'active' : ''}" id="lbg-hud-accname">Account on Bubble</button>
           <button class="lbg-btn-sm" id="lbg-hud-show-ai">Show AI Feed</button>
           <button class="lbg-btn-sm" id="lbg-hud-reset-pos">Reset Positions</button>
         </div>
-        ${sliderHtml('usageWeeklyTokenBudgetM', 'Weekly Token Budget (Teams/Local)', 20, 500, 10, wkTokM, 'M')}
-        ${sliderHtml('usageWeeklyCostBudget', 'Weekly Cost Budget ($)', 10, 500, 10, wkCost, '$')}
-        <div style="font-size:10.5px;opacity:0.7;margin-bottom:10px;line-height:1.4;">
-          When Google Teams Premium hides official G5h/Gw %, the HUD automatically tracks your real local 5h &amp; weekly tokens/cost against these budgets instead of showing --%.
-        </div>
+        ${cfg.usageHud === true ? `
+          ${sliderHtml('usageWeeklyTokenBudgetM', 'Weekly Token Budget (Teams/Local)', 20, 500, 10, wkTokM, 'M')}
+          ${sliderHtml('usageWeeklyCostBudget', 'Weekly Cost Budget ($)', 10, 500, 10, wkCost, '$')}
+        ` : ''}
 
-        <div class="lbg-section">GitHub Auto-Updater (1-Click)</div>
+        <div class="lbg-section">Liquid Glass Miami Updater (1-Click)</div>
         <div class="lbg-upd-box">${updLine}</div>
         <div class="lbg-toggles">
           <button class="lbg-btn-sm" id="lbg-upd-check" ${updateBusy ? 'disabled' : ''}>${updateBusy ? 'Working...' : 'Check Updates'}</button>
@@ -5168,9 +5326,30 @@
         void runCheckUpdate(true);
       }
     });
+    panel.querySelector('#lbg-eff-en')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ effortSliderEnabled: cfg.effortSliderEnabled === false }, true);
+    });
+    panel.querySelector('#lbg-eff-auto')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ effortAutoUpdate: cfg.effortAutoUpdate === false }, true);
+    });
+    panel.querySelector('#lbg-eff-upd')?.addEventListener('click', () => { void runEffortUpdate(false); });
+    panel.querySelectorAll('[data-eff-motion]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playKeySound('ui');
+        void savePatch({ effortMotion: btn.getAttribute('data-eff-motion') }, true);
+      });
+    });
+    panel.querySelectorAll('[data-eff-ticks]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        playKeySound('ui');
+        void savePatch({ effortTicks: btn.getAttribute('data-eff-ticks') }, true);
+      });
+    });
     panel.querySelector('#lbg-hud-en')?.addEventListener('click', () => {
       playKeySound('ui');
-      void savePatch({ usageHud: cfg.usageHud === false }, true).then(() => { void pollUsageOnce(); });
+      void savePatch({ usageHud: cfg.usageHud !== true }, true).then(() => { void pollUsageOnce(); });
     });
     panel.querySelector('#lbg-hud-hide-ext')?.addEventListener('click', () => {
       playKeySound('ui');
@@ -5674,6 +5853,20 @@
       api.onUpdateStatus((st) => {
         updateStatus = st;
         renderUsageHud();
+        if (studioOpen) renderStudio();
+      });
+    }
+    if (typeof api.onEffortUpdateStatus === 'function') {
+      api.onEffortUpdateStatus((st) => {
+        effortUpdateStatus = st;
+        if (st && st.justUpdated) {
+          if (window.__agCodexEffortSliderInstance && typeof window.__agCodexEffortSliderInstance.stop === 'function') {
+            try { window.__agCodexEffortSliderInstance.stop(); } catch {}
+          }
+          delete window.AntigravityCodexEffortSlider;
+          effortLoaded = false;
+          void syncEffortSliderRuntime(currentState && currentState.config);
+        }
         if (studioOpen) renderStudio();
       });
     }

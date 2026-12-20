@@ -20,13 +20,14 @@
 
 | Module | What it does |
 | :--- | :--- |
-| **Liquid Glass & Media** | Frosted glass surfaces, 6 animated aurora presets, photo / GIF / looping MP4 & WebM wallpapers streamed locally over `127.0.0.1` (`Range` bytes), fluid ink & water-ripple trails. |
-| **Spotify-Style Floating OST Player** | Draggable auto-compact glass pill that expands on hover with a live 12-bar Web Audio spectrum, clickable scrub bar, Shuffle, and **Club Muffle** low-pass filter. |
+| **Liquid Glass & Miami 3D Text** | Frosted glass surfaces, 6 animated aurora presets, photo / GIF / looping MP4 & WebM wallpapers streamed locally over `127.0.0.1` (`Range` bytes), fluid ink & water-ripple trails, and sculpted *"THE EDITOR"* 3D perspective headings & clean bold extrusion. |
+| **Integrated Reasoning Effort Slider** | Built-in physical Codex/Claude effort slider inside the model picker with 1-click ON/OFF toggle, animation/tick controls, Liquid Glass styling, and automatic upstream GitHub updates. |
+| **Spotify-Style Floating OST Player** | Draggable auto-compact glass pill that expands on hover with a live 10-bar Web Audio spectrum, clickable scrub bar, Shuffle, and **Club Muffle** low-pass filter. |
 | **Audio-Reactive Visuals** | Real-time `AnalyserNode` FFT makes background orbs, glass composer rim, fluid splashes, and the mascot bubble pulse with the bassline. |
 | **50 Blessings AI Mission Feed** | Auto-opening draggable live panel showing what the AI is thinking and doing right now (steps, speed, timer, clean action log) — auto-hides when done, or pin/hide anytime. |
 | **Miami Velvet Stereo Audio** | Studio-filtered warm typing engine with stereo key imaging, descending tape-rewind Backspace sweep, smooth combo blooms, and 8 switchable packs. |
-| **Draggable Mascot & Chaos Engine** | Animated Hotline mask bubble with your account badge — drag anywhere (position saved), double-click for a surprise, or let the toggleable **Chaos Engine** drop subtle random mood shifts and whispers. |
-| **Usage Monitor HUD & Auto-Updater** | Unified glass topbar telemetry (`active`, `t/s`, `TTFT`, `ctx%`, `5h`, `Weekly` + Teams local budget fallback) and **1-click GitHub auto-update** that preserves your media, config, and local packs. |
+| **Draggable Mascot & Chaos Engine** | Translucent glass mascot pill with live status dot, account badge, and hover quick-actions (OST / Focus / Surprise) — drag anywhere (position saved) or enable the toggleable **Chaos Engine**. |
+| **Optional Usage HUD & Auto-Updater** | Toggleable glass topbar telemetry (`active`, `t/s`, `TTFT`, `ctx%`, `5h`, `Weekly`) and **1-click GitHub auto-update** that preserves your media, config, and local packs. |
 
 ---
 

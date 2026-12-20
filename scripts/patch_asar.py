@@ -27,6 +27,8 @@ PRELOAD_HOOK_PATH = PLUGIN_ROOT / "runtime" / "preload_hook.js"
 
 MAIN_MARKERS = ("/* __AG_LIQUID_BG_MAIN_START__ */", "/* __AG_LIQUID_BG_MAIN_END__ */")
 PRELOAD_MARKERS = ("/* __AG_LIQUID_BG_PRELOAD_START__ */", "/* __AG_LIQUID_BG_PRELOAD_END__ */")
+LEGACY_EFFORT_MAIN_MARKERS = ("/* __AG_CODEX_EFFORT_SLIDER_MAIN_START__ */", "/* __AG_CODEX_EFFORT_SLIDER_MAIN_END__ */")
+LEGACY_EFFORT_PRELOAD_MARKERS = ("/* __AG_CODEX_EFFORT_SLIDER_START__ */", "/* __AG_CODEX_EFFORT_SLIDER_END__ */")
 
 
 def read_asar(asar_path: Path) -> tuple[dict[str, Any], int, bytes]:
@@ -148,7 +150,7 @@ def cmd_status(asar_path: Path) -> int:
     return 0
 
 
-def cmd_apply(asar_path: Path, backup: bool) -> int:
+def cmd_apply(asar_path: Path, backup: bool, strip_legacy_effort: bool = True) -> int:
     if not MAIN_HOOK_PATH.exists() or not PRELOAD_HOOK_PATH.exists():
         print("Error: hook files not found under plugin runtime/", file=sys.stderr)
         return 2
@@ -165,6 +167,15 @@ def cmd_apply(asar_path: Path, backup: bool) -> int:
 
     main_clean = strip_block(main_js, MAIN_MARKERS)
     preload_clean = strip_block(preload_js, PRELOAD_MARKERS)
+
+    # Remove legacy standalone effort-slider ASAR hooks so integrated Liquid Glass Miami slider owns it without conflict
+    if strip_legacy_effort:
+        if has_block(main_clean, LEGACY_EFFORT_MAIN_MARKERS):
+            main_clean = strip_block(main_clean, LEGACY_EFFORT_MAIN_MARKERS)
+            print("Removed legacy standalone Effort Slider main hook from app.asar")
+        if has_block(preload_clean, LEGACY_EFFORT_PRELOAD_MARKERS):
+            preload_clean = strip_block(preload_clean, LEGACY_EFFORT_PRELOAD_MARKERS)
+            print("Removed legacy standalone Effort Slider preload hook from app.asar")
 
     main_hook = MAIN_HOOK_PATH.read_text(encoding="utf-8").strip()
     preload_hook = PRELOAD_HOOK_PATH.read_text(encoding="utf-8").strip()
@@ -211,6 +222,7 @@ def main() -> int:
     parser.add_argument("action", choices=["apply", "rollback", "status"])
     parser.add_argument("--asar", type=Path, default=DEFAULT_ASAR)
     parser.add_argument("--no-backup", action="store_true")
+    parser.add_argument("--keep-legacy-effort", action="store_true")
     args = parser.parse_args()
 
     if not args.asar.exists():
@@ -221,7 +233,7 @@ def main() -> int:
         if args.action == "status":
             return cmd_status(args.asar)
         if args.action == "apply":
-            return cmd_apply(args.asar, backup=not args.no_backup)
+            return cmd_apply(args.asar, backup=not args.no_backup, strip_legacy_effort=not args.keep_legacy_effort)
         if args.action == "rollback":
             return cmd_rollback(args.asar)
     except PermissionError as exc:

@@ -21,6 +21,11 @@
     const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
     const UPDATE_STATE_PATH = path.join(DATA_DIR, 'update_state.json');
     const HM_PACK_PATH = path.join(DATA_DIR, 'hm_pack', 'hm_pack.json');
+    const EFFORT_DIR = path.join(DATA_DIR, 'effort_slider');
+    const EFFORT_CLIENT_PATH = path.join(EFFORT_DIR, 'client.js');
+    const EFFORT_META_PATH = path.join(EFFORT_DIR, 'meta.json');
+    const EFFORT_UPSTREAM_OWNER = 'LLYSH-HANNARI';
+    const EFFORT_UPSTREAM_REPO = 'antigravity-Codex-Claude-effort-slider';
     const PLUGIN_JSON_PATH = path.join(PLUGIN_ROOT, 'plugin.json');
     const CLIENT_PATH = path.join(PLUGIN_ROOT, 'runtime', 'client.js');
 
@@ -90,17 +95,22 @@
       ostVolume: 0.25,
       ostLastTrack: '',
       focusMode: false,
-      usageHud: true,
+      usageHud: false,
       hideExternalUsageBar: true,
       usageWeeklyTokenBudget: 150000000,
       usageWeeklyCostBudget: 100,
       autoCheckUpdates: true,
+      effortSliderEnabled: true,
+      effortMotion: 'full',
+      effortTicks: 'highlight',
+      effortAutoUpdate: true,
       aiFeedEnabled: true,
       miniPlayerEnabled: true,
       audioReactive: true,
       chaosMode: true,
       mascotWhispers: true,
       showAccountName: true,
+      bubbleStyle: 'miami',
       autoProjectProfile: false,
       projectRules: {
         1: 'hotline,liquid,miami,game',
@@ -470,6 +480,116 @@
       return cachedUsagePayload;
     }
 
+    // --- Integrated Reasoning Effort Slider Loader & Upstream Auto-Updater ---
+    let lastEffortUpdateStatus = null;
+
+    function getEffortVersion() {
+      const meta = readJsonFile(EFFORT_META_PATH, null);
+      if (meta && meta.version) return String(meta.version).replace(/^v/i, '');
+      try {
+        if (fs.existsSync(EFFORT_CLIENT_PATH)) {
+          const head = fs.readFileSync(EFFORT_CLIENT_PATH, 'utf8').slice(0, 12000);
+          const m = head.match(/PLUGIN_VERSION\s*=\s*["']([^"']+)["']/);
+          if (m) return m[1].replace(/^v/i, '');
+        }
+      } catch {}
+      return '0.0.0';
+    }
+
+    function broadcastEffortUpdateStatus(status) {
+      lastEffortUpdateStatus = status;
+      try {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+            win.webContents.send('liquid-bg:effort-update-status', status);
+          }
+        }
+      } catch {}
+    }
+
+    async function checkEffortSliderUpdate() {
+      const localVersion = getEffortVersion();
+      try {
+        const relRaw = await httpsGetBuffer(`https://api.github.com/repos/${EFFORT_UPSTREAM_OWNER}/${EFFORT_UPSTREAM_REPO}/releases/latest`);
+        const rel = JSON.parse(relRaw.toString('utf8'));
+        const remoteVersion = String(rel.tag_name || '').replace(/^v/i, '') || localVersion;
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const clientAsset = assets.find((a) => a && a.name === 'client.js' && a.browser_download_url);
+        const downloadUrl = clientAsset
+          ? clientAsset.browser_download_url
+          : `https://raw.githubusercontent.com/${EFFORT_UPSTREAM_OWNER}/${EFFORT_UPSTREAM_REPO}/${rel.tag_name || 'main'}/lib/client.js`;
+        const missingLocal = !fs.existsSync(EFFORT_CLIENT_PATH);
+        const updateAvailable = missingLocal || compareSemver(remoteVersion, localVersion) > 0;
+        const status = {
+          ok: true,
+          installed: !missingLocal,
+          localVersion,
+          remoteVersion,
+          updateAvailable,
+          downloadUrl,
+          releaseNotes: String(rel.name || rel.tag_name || '').slice(0, 120),
+          checkedAt: Date.now(),
+        };
+        broadcastEffortUpdateStatus(status);
+        return status;
+      } catch (err) {
+        const status = {
+          ok: false,
+          installed: fs.existsSync(EFFORT_CLIENT_PATH),
+          localVersion,
+          remoteVersion: localVersion,
+          updateAvailable: false,
+          error: String(err && err.message ? err.message : err),
+          checkedAt: Date.now(),
+        };
+        broadcastEffortUpdateStatus(status);
+        return status;
+      }
+    }
+
+    async function applyEffortSliderUpdate(opts = {}) {
+      try {
+        const check = await checkEffortSliderUpdate();
+        if (!check.ok || !check.downloadUrl) {
+          return { ok: false, error: check.error || 'Cannot reach Effort Slider release' };
+        }
+        if (!check.updateAvailable && !(opts && opts.force)) {
+          return { ok: true, alreadyUpToDate: true, version: check.localVersion };
+        }
+        const buf = await httpsGetBuffer(check.downloadUrl, 5);
+        const code = buf.toString('utf8');
+        if (code.length < 5000 || !code.includes('AntigravityCodexEffortSlider')) {
+          throw new Error('Downloaded Effort Slider client.js failed integrity check');
+        }
+        writeFileAtomic(EFFORT_CLIENT_PATH, code);
+        writeFileAtomic(EFFORT_META_PATH, JSON.stringify({
+          version: check.remoteVersion,
+          repo: `${EFFORT_UPSTREAM_OWNER}/${EFFORT_UPSTREAM_REPO}`,
+          syncedAt: Date.now(),
+        }, null, 2));
+        const nextStatus = {
+          ...check,
+          installed: true,
+          localVersion: check.remoteVersion,
+          updateAvailable: false,
+          justUpdated: true,
+        };
+        broadcastEffortUpdateStatus(nextStatus);
+        return { ok: true, version: check.remoteVersion, reloaded: false };
+      } catch (err) {
+        return { ok: false, error: String(err && err.message ? err.message : err) };
+      }
+    }
+
+    function loadEffortSliderCode() {
+      try {
+        if (fs.existsSync(EFFORT_CLIENT_PATH)) {
+          return { ok: true, version: getEffortVersion(), code: fs.readFileSync(EFFORT_CLIENT_PATH, 'utf8') };
+        }
+      } catch {}
+      return { ok: false, version: '0.0.0', code: '' };
+    }
+
     // --- 1-Click GitHub Auto-Updater (Wenslpal/antigravity-liquid-glass) ---
     let lastUpdateStatus = null;
 
@@ -790,6 +910,8 @@
         serverPort: mediaServerPort,
         pluginRoot: PLUGIN_ROOT,
         updateStatus: lastUpdateStatus,
+        effortVersion: getEffortVersion(),
+        effortUpdateStatus: lastEffortUpdateStatus,
       };
     }
 
@@ -853,6 +975,9 @@
       });
 
       ipcMain.handle('liquid-bg:get-usage', () => collectUsageTelemetry());
+      ipcMain.handle('liquid-bg:load-effort-slider', () => loadEffortSliderCode());
+      ipcMain.handle('liquid-bg:check-effort-update', () => checkEffortSliderUpdate());
+      ipcMain.handle('liquid-bg:apply-effort-update', (_ev, opts) => applyEffortSliderUpdate(opts));
       ipcMain.handle('liquid-bg:check-update', () => checkForUpdates());
       ipcMain.handle('liquid-bg:apply-update', (_ev, opts) => applyGithubUpdate(opts));
       ipcMain.handle('liquid-bg:relaunch-and-patch', () => launchDetachedRepatch());
@@ -968,14 +1093,29 @@
       } catch {}
       setInterval(syncFromDisk, 1200);
 
-      // Background GitHub update check (non-blocking)
-      setTimeout(() => {
+      // Background GitHub update checks (Liquid Glass Miami + integrated Effort Slider)
+      setTimeout(async () => {
         const cfg = readConfigSafe();
         if (cfg.autoCheckUpdates !== false) void checkForUpdates();
+        if (cfg.effortSliderEnabled !== false) {
+          if (!fs.existsSync(EFFORT_CLIENT_PATH)) {
+            await applyEffortSliderUpdate({ force: true });
+          } else if (cfg.effortAutoUpdate !== false) {
+            const st = await checkEffortSliderUpdate();
+            if (st && st.ok && st.updateAvailable) {
+              await applyEffortSliderUpdate({ force: false });
+            }
+          }
+        }
       }, 15000);
       setInterval(() => {
         const cfg = readConfigSafe();
         if (cfg.autoCheckUpdates !== false) void checkForUpdates();
+        if (cfg.effortSliderEnabled !== false && cfg.effortAutoUpdate !== false) {
+          void checkEffortSliderUpdate().then((st) => {
+            if (st && st.ok && st.updateAvailable) void applyEffortSliderUpdate({ force: false });
+          });
+        }
       }, 4 * 60 * 60 * 1000);
     });
   } catch (err) {

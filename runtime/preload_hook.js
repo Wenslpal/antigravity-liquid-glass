@@ -11,6 +11,9 @@ try {
         importMediaBytes: (payload) => __lbgElectron.ipcRenderer.invoke('liquid-bg:import-media-bytes', payload),
         deleteMedia: (filename) => __lbgElectron.ipcRenderer.invoke('liquid-bg:delete-media', filename),
         getUsage: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:get-usage'),
+        loadEffortSlider: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:load-effort-slider'),
+        checkEffortUpdate: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:check-effort-update'),
+        applyEffortUpdate: (opts) => __lbgElectron.ipcRenderer.invoke('liquid-bg:apply-effort-update', opts),
         checkUpdate: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:check-update'),
         applyUpdate: (opts) => __lbgElectron.ipcRenderer.invoke('liquid-bg:apply-update', opts),
         relaunchAndPatch: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:relaunch-and-patch'),
@@ -32,6 +35,16 @@ try {
           __lbgElectron.ipcRenderer.on('liquid-bg:update-status', handler);
           return () => {
             try { __lbgElectron.ipcRenderer.removeListener('liquid-bg:update-status', handler); } catch {}
+          };
+        },
+        onEffortUpdateStatus: (callback) => {
+          if (typeof callback !== 'function') return () => {};
+          const handler = (_ev, payload) => {
+            try { callback(payload); } catch {}
+          };
+          __lbgElectron.ipcRenderer.on('liquid-bg:effort-update-status', handler);
+          return () => {
+            try { __lbgElectron.ipcRenderer.removeListener('liquid-bg:effort-update-status', handler); } catch {}
           };
         },
       });
