@@ -81,6 +81,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "ostLastTrack": "",
     "focusMode": False,
     "usageHud": False,
+    "inlineQuotaBar": True,
     "hideExternalUsageBar": True,
     "usageWeeklyTokenBudget": 150000000,
     "usageWeeklyCostBudget": 100,

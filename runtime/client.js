@@ -1832,15 +1832,15 @@
 
       html.ag-lbg-enabled [data-ag-lbg-surface="panel"] {
         background-color: rgba(var(--ag-lbg-rgb, 16, 18, 26), var(--lbg-surface-opacity)) !important;
-        backdrop-filter: blur(var(--lbg-glass-blur)) saturate(var(--lbg-glass-sat)) !important;
-        -webkit-backdrop-filter: blur(var(--lbg-glass-blur)) saturate(var(--lbg-glass-sat)) !important;
+        backdrop-filter: blur(min(var(--lbg-glass-blur), 14px)) saturate(var(--lbg-glass-sat)) !important;
+        -webkit-backdrop-filter: blur(min(var(--lbg-glass-blur), 14px)) saturate(var(--lbg-glass-sat)) !important;
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
       }
 
+      /* Avoid stacked fullscreen backdrop-filters on subtle inner cards — pure frosted tint = 144fps scroll! */
       html.ag-lbg-enabled [data-ag-lbg-surface="subtle"] {
-        background-color: rgba(var(--ag-lbg-rgb, 18, 20, 28), calc(var(--lbg-surface-opacity) * 0.65)) !important;
-        backdrop-filter: blur(calc(var(--lbg-glass-blur) * 0.65)) saturate(var(--lbg-glass-sat)) !important;
-        -webkit-backdrop-filter: blur(calc(var(--lbg-glass-blur) * 0.65)) saturate(var(--lbg-glass-sat)) !important;
+        background-color: rgba(var(--ag-lbg-rgb, 18, 20, 28), calc(var(--lbg-surface-opacity) * 0.68)) !important;
+        border: 1px solid rgba(255, 255, 255, 0.08) !important;
       }
 
       /* REAL Chat & Composer Font Scaling (14px - 26px) + Dynamic Living Readability */
@@ -1923,19 +1923,83 @@
           inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
       }
 
-      /* Chat code blocks: crisp translucent dark glass without nested blur lag */
-      html.ag-lbg-enabled [data-ag-lbg-code="1"] {
+      /* Chat code cards (wrapper + pre + header bar + copy icons): unified Liquid Glass Miami card */
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(135deg, rgba(12, 18, 34, 0.76) 0%, rgba(24, 14, 40, 0.78) 50%, rgba(10, 24, 38, 0.76) 100%) !important;
-        border: 1px solid rgba(110, 210, 255, 0.24) !important;
+        background-image: linear-gradient(145deg, rgba(12, 16, 30, 0.72) 0%, rgba(24, 13, 38, 0.74) 55%, rgba(10, 22, 34, 0.72) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, rgba(255, 255, 255, 0.14)) !important;
         border-radius: 14px !important;
         box-shadow:
-          0 10px 28px rgba(0, 0, 0, 0.44),
-          inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+          0 10px 28px rgba(0, 0, 0, 0.38),
+          inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+        overflow: hidden !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"]:hover {
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 45%, rgba(0, 245, 255, 0.35)) !important;
+        box-shadow:
+          0 12px 32px rgba(0, 0, 0, 0.45),
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 14%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] > div:first-child {
+        background: linear-gradient(90deg, rgba(255, 42, 133, 0.12), rgba(0, 245, 255, 0.10), rgba(168, 85, 247, 0.10)) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre,
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre > code,
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] [data-ag-lbg-code="1"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        background-image: none !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code="1"] {
+        background-color: transparent !important;
+        background-image: linear-gradient(135deg, rgba(12, 18, 34, 0.72) 0%, rgba(24, 14, 40, 0.74) 50%, rgba(10, 24, 38, 0.72) 100%) !important;
+        border: 1px solid rgba(110, 210, 255, 0.22) !important;
+        border-radius: 14px !important;
+        box-shadow:
+          0 10px 26px rgba(0, 0, 0, 0.40),
+          inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-code="1"] code {
         font-size: calc(var(--lbg-chat-font) * 0.86) !important;
         line-height: 1.55 !important;
+      }
+
+      /* Diff / "N files changed +X -Y | Review" cards: matching Liquid Glass Miami frosted pill */
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] {
+        background-color: transparent !important;
+        background-image: linear-gradient(125deg, rgba(16, 22, 40, 0.66) 0%, rgba(30, 15, 44, 0.64) 55%, rgba(14, 28, 42, 0.66) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, rgba(255, 255, 255, 0.14)) !important;
+        border-radius: 13px !important;
+        box-shadow:
+          0 6px 20px rgba(0, 0, 0, 0.30),
+          inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"]:hover {
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 50%, rgba(0, 245, 255, 0.4)) !important;
+        box-shadow:
+          0 8px 24px rgba(0, 0, 0, 0.38),
+          0 0 14px color-mix(in srgb, var(--hm-c1, #ff2a85) 20%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] > *,
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] > * > * {
+        background-color: transparent !important;
+        background-image: none !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button {
+        background: rgba(255, 255, 255, 0.08) !important;
+        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        border-radius: 8px !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button:hover {
+        background: color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, rgba(255, 255, 255, 0.12)) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 60%, #fff) !important;
       }
 
       html.ag-lbg-enabled [data-ag-lbg-chat-text="1"][data-ag-lbg-heading="1"] {
@@ -1951,7 +2015,7 @@
         line-height: 1.4 !important;
       }
 
-      /* === HOTLINE MIAMI 2: "THE EDITOR" SCULPTED 3D CHROMATIC EXTRUSION === */
+      /* === HOTLINE MIAMI 2: REAL LAYERED 3D TEXT ("THE EDITOR") + STATIONARY LASER UNDERLINE (144FPS COMPOSITED!) === */
       html.ag-lbg-enabled.ag-lbg-txt-hotline li[data-ag-lbg-chat-text="1"] {
         padding-left: 6px;
       }
@@ -1963,37 +2027,114 @@
           0 2px 10px rgba(0, 0, 0, 0.88);
       }
 
-      /* Headings: chunky "THE EDITOR" 3D perspective bevel, dark indigo-violet slab extrusion, clean neon rim, zero blurry soup */
+      /* Outer heading keeps a rock-solid stationary neon laser bar (::after) that never tilts or wobbles! */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
-        display: inline-block;
-        margin: 4px 2px 6px 2px;
-        transform-style: preserve-3d;
-        transform-origin: left center;
-        color: #fff2ff !important;
-        -webkit-text-fill-color: #fff2ff !important;
-        font-weight: 900 !important;
-        letter-spacing: 0.045em;
-        -webkit-text-stroke: 0.55px rgba(24, 6, 42, 0.92);
-        background-image: linear-gradient(90deg, #ff2a85 0%, #c026d3 42%, #00f5ff 78%, #ff2a85 100%) !important;
-        background-size: 220% 2.5px !important;
-        background-repeat: no-repeat !important;
-        background-position: 0% 100% !important;
-        padding: 0 4px 5px 1px;
-        text-shadow:
-          -1px -1px 0 #7ef9ff,
-          0 -1px 0 rgba(255, 210, 255, 0.85),
-          0.8px 1px 0 #e040fb,
-          1.6px 2px 0 #b829d8,
-          2.4px 3px 0 #8b1fa9,
-          3.2px 4px 0 #5b187a,
-          4.0px 5px 0 #340e4d,
-          4.8px 6px 0 #190628,
-          5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
-          0 0 14px rgba(255, 42, 133, 0.42);
-        animation: agLbgHotlineUnderline 5.5s linear infinite;
+        position: relative !important;
+        display: inline-block !important;
+        margin: 6px 2px 10px 2px;
+        padding: 0 6px 8px 1px;
+        background: none !important;
+        background-image: none !important;
+        animation: none !important;
+        transform: none !important;
+        perspective: 620px;
       }
 
-      /* Bold phrases: crisp sculpted 3D lilac-pink face + deep violet 3D extrusion — ZERO ugly rainbow underline! */
+      /* Stationary dynamic Miami laser underline (pure GPU transform/opacity pulse, stays 100% level!) */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2.5px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #ff2a85 0%, #c026d3 36%, #00f5ff 74%, rgba(0, 245, 255, 0.15) 100%);
+        box-shadow: 0 0 10px rgba(255, 42, 133, 0.55), 0 0 16px rgba(0, 245, 255, 0.35);
+        pointer-events: none;
+        transform: none !important;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"][data-ag-lbg-heading]::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 42px;
+        height: 2.5px;
+        border-radius: 99px;
+        background: linear-gradient(90deg, transparent, #ffffff, #7ef9ff, transparent);
+        box-shadow: 0 0 10px #7ef9ff;
+        pointer-events: none;
+        z-index: 2;
+        will-change: transform, opacity;
+        animation: agLbgLaserSweep 3.8s ease-in-out infinite;
+      }
+      @keyframes agLbgLaserSweep {
+        0% { transform: translateX(0) scaleX(0.6); opacity: 0; }
+        15% { opacity: 0.95; }
+        85% { opacity: 0.95; }
+        100% { transform: translateX(240px) scaleX(1.3); opacity: 0; }
+      }
+
+      /* True 3D stacked layers inside heading: back extrusion slab (::before) + middle violet bevel (::after) + front face move with parallax depth! */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d {
+        position: relative;
+        display: inline-block;
+        transform-style: preserve-3d;
+        color: #fff4ff !important;
+        -webkit-text-fill-color: #fff4ff !important;
+        font-weight: 900 !important;
+        letter-spacing: 0.04em;
+        -webkit-text-stroke: 0.6px rgba(22, 4, 38, 0.94);
+        text-shadow:
+          -1px -1px 0 #7ef9ff,
+          1px 1px 0 #e040fb,
+          2px 2px 0 #9333ea,
+          3px 3px 0 #4c1d95,
+          4px 4px 0 #1e0836,
+          0 0 14px rgba(255, 42, 133, 0.42);
+        will-change: transform;
+      }
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::before,
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::after {
+        content: attr(data-text);
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+        user-select: none;
+        white-space: inherit;
+        font: inherit;
+        letter-spacing: inherit;
+        -webkit-text-stroke: 0.6px rgba(18, 4, 34, 0.9);
+      }
+      /* Deep 3D shadow slab (physically pushed back in Z-space -> real 3D parallax when tilted!) */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::before {
+        color: #2b0a4d;
+        -webkit-text-fill-color: #2b0a4d;
+        transform: translate3d(3px, 4px, -16px);
+        text-shadow: 2px 3px 0 #120422, 0 8px 16px rgba(0, 0, 0, 0.85);
+        z-index: -2;
+      }
+      /* Mid magenta-violet 3D bevel layer */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline .ag-lbg-h3d::after {
+        color: #c026d3;
+        -webkit-text-fill-color: #c026d3;
+        transform: translate3d(1.5px, 2px, -8px);
+        text-shadow: 1px 1px 0 #7e22ce;
+        z-index: -1;
+      }
+
+      /* Pure GPU-composited 3D perspective float (ONLY transform — zero text-shadow repaint = locked 144fps!) */
+      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway .ag-lbg-h3d {
+        animation: agLbgReal3DFloat 5.6s ease-in-out infinite;
+      }
+      @keyframes agLbgReal3DFloat {
+        0%, 100% { transform: rotateX(10deg) rotateY(-9deg) translate3d(0, 0px, 0); }
+        50% { transform: rotateX(-6deg) rotateY(9deg) translate3d(0, -2.5px, 8px); }
+      }
+
+      /* Bold phrases: crisp sculpted 3D lilac-pink face + deep violet 3D extrusion — ZERO underline, zero animation repaint */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b {
         display: inline;
@@ -2010,48 +2151,29 @@
           0.6px 0.9px 0 #d946ef,
           1.2px 1.8px 0 #9333ea,
           1.8px 2.7px 0 #4c1d95,
-          2.4px 3.6px 0 #1a0630,
-          0 2px 8px rgba(0, 0, 0, 0.82);
-        transition: color 0.18s ease, text-shadow 0.18s ease;
+          2.4px 3.6px 0 #1a0630;
+        transition: color 0.16s ease;
       }
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] strong:hover,
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] b:hover {
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
-        text-shadow:
-          -0.8px -0.8px 0 #00f5ff,
-          0.8px 1px 0 #ff2a85,
-          1.6px 2px 0 #c026d3,
-          2.4px 3px 0 #581c87,
-          3.2px 4px 0 #18052a,
-          0 0 12px rgba(255, 42, 133, 0.55);
       }
 
-      /* Links: sharp cyan 3D bevel + subtle hover glow, no screaming yellow underline */
+      /* Links: sharp cyan 3D bevel + subtle hover glow */
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] a {
         color: #7ef9ff !important;
         -webkit-text-fill-color: #7ef9ff !important;
         background: none !important;
         border-bottom: 1px solid rgba(0, 245, 255, 0.42);
         padding-bottom: 1px;
-        text-shadow:
-          0.8px 1.2px 0 #3b0764,
-          1.6px 2.4px 0 #160428,
-          0 0 10px rgba(0, 245, 255, 0.35);
-        transition: color 0.16s ease, border-color 0.16s ease, text-shadow 0.16s ease;
+        text-shadow: 0.8px 1.2px 0 #3b0764, 1.6px 2.4px 0 #160428;
+        transition: color 0.16s ease, border-color 0.16s ease;
       }
       html.ag-lbg-enabled.ag-lbg-txt-hotline [data-ag-lbg-chat-text="1"] a:hover {
         color: #ffffff !important;
         -webkit-text-fill-color: #ffffff !important;
         border-bottom-color: #ff2a85;
-        text-shadow: 0.8px 1.2px 0 #ff2a85, 1.6px 2.4px 0 #3b0764, 0 0 14px rgba(0, 245, 255, 0.65);
-      }
-
-      /* Authentic Hotline Miami slow 3D perspective tilt on headings ("THE EDITOR" rock) */
-      html.ag-lbg-enabled.ag-lbg-txt-hotline.ag-lbg-hotline-sway [data-ag-lbg-chat-text="1"][data-ag-lbg-heading] {
-        animation:
-          agLbgHotlineUnderline 6s linear infinite,
-          agLbgHm2Swing3DHeading 6.8s ease-in-out infinite;
       }
 
       @keyframes agLbgHotlineSlide {
@@ -2061,36 +2183,6 @@
       @keyframes agLbgHotlineUnderline {
         0% { background-position: 0% 100%; }
         100% { background-position: 220% 100%; }
-      }
-      @keyframes agLbgHm2Swing3DHeading {
-        0%, 100% {
-          transform: perspective(480px) rotateX(6deg) rotateY(-4.5deg) rotateZ(-0.9deg) translateY(0px);
-          text-shadow:
-            -1px -1px 0 #7ef9ff,
-            0 -1px 0 rgba(255, 210, 255, 0.85),
-            0.8px 1px 0 #e040fb,
-            1.6px 2px 0 #b829d8,
-            2.4px 3px 0 #8b1fa9,
-            3.2px 4px 0 #5b187a,
-            4.0px 5px 0 #340e4d,
-            4.8px 6px 0 #190628,
-            5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
-            0 0 14px rgba(255, 42, 133, 0.44);
-        }
-        50% {
-          transform: perspective(480px) rotateX(3deg) rotateY(4.5deg) rotateZ(0.85deg) translateY(-1.5px);
-          text-shadow:
-            1px -1px 0 #ff4fa3,
-            0 -1px 0 rgba(210, 250, 255, 0.85),
-            -0.8px 1px 0 #38bdf8,
-            -1.6px 2px 0 #818cf8,
-            -2.4px 3px 0 #7e22ce,
-            -3.2px 4px 0 #581c87,
-            -4.0px 5px 0 #340e4d,
-            -4.8px 6px 0 #190628,
-            -5.6px 7.5px 10px rgba(8, 2, 18, 0.92),
-            0 0 14px rgba(0, 245, 255, 0.44);
-        }
       }
 
       /* === LIQUID GLASS SHIMMER TEXT MODE === */
@@ -2153,14 +2245,14 @@
         background-color: transparent !important;
       }
 
-      /* Refined Liquid Glass Composer Rim — classy thin prism edge, never blinding, reacts to typing & bass */
+      /* 144Hz GPU-composited composer border (rotates via pure GPU transform instead of @property paint!) */
       html.ag-lbg-enabled .ag-lbg-composer-card {
         position: relative !important;
         border-radius: 18px !important;
-        border: 1px solid rgba(255, 255, 255, 0.12) !important;
+        border: 1px solid rgba(255, 255, 255, 0.14) !important;
         background: rgba(11, 14, 22, 0.74) !important;
         background-image: none !important;
-        transition: box-shadow 0.35s ease, border-color 0.3s ease !important;
+        transition: box-shadow 0.28s ease, border-color 0.24s ease !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card::before {
@@ -2168,16 +2260,13 @@
         position: absolute;
         inset: 0;
         border-radius: inherit;
-        padding: 1.2px;
-        background: conic-gradient(
-          from var(--lbg-border-angle),
-          color-mix(in srgb, var(--hm-c2, #00f5ff) 72%, rgba(255, 255, 255, 0.35)),
-          rgba(255, 255, 255, 0.14),
-          color-mix(in srgb, var(--hm-c1, #ff2a85) 72%, rgba(255, 255, 255, 0.3)),
-          rgba(168, 85, 247, 0.38),
-          rgba(255, 255, 255, 0.12),
-          color-mix(in srgb, var(--hm-c2, #00f5ff) 72%, rgba(255, 255, 255, 0.35))
-        );
+        padding: 1.3px;
+        background: linear-gradient(125deg,
+          color-mix(in srgb, var(--hm-c2, #00f5ff) 78%, #fff),
+          rgba(255, 255, 255, 0.16),
+          color-mix(in srgb, var(--hm-c1, #ff2a85) 78%, #fff),
+          rgba(168, 85, 247, 0.42),
+          color-mix(in srgb, var(--hm-c2, #00f5ff) 78%, #fff));
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor;
         mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -2185,37 +2274,35 @@
         pointer-events: none;
         z-index: 2;
         opacity: 0;
-        transition: opacity 0.35s ease;
+        transition: opacity 0.25s ease;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused,
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card {
         border-color: transparent !important;
         box-shadow:
-          0 10px 30px rgba(0, 0, 0, 0.42),
-          0 0 calc(12px + var(--lbg-bass, 0) * 18px) color-mix(in srgb, var(--hm-c2, #00f5ff) 18%, transparent),
-          0 0 calc(16px + var(--lbg-bass, 0) * 20px) color-mix(in srgb, var(--hm-c1, #ff2a85) 14%, transparent),
+          0 10px 28px rgba(0, 0, 0, 0.42),
+          0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 16%, transparent),
+          0 0 18px color-mix(in srgb, var(--hm-c1, #ff2a85) 12%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-focused::before,
       html.ag-lbg-enabled.ag-lbg-composer-always .ag-lbg-composer-card::before {
-        opacity: calc(0.56 + var(--lbg-bass, 0) * 0.38);
-        animation: agLbgBorderSpin 7.5s linear infinite;
+        opacity: 0.72;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing {
         border-color: transparent !important;
         box-shadow:
-          0 12px 34px rgba(0, 0, 0, 0.48),
+          0 12px 32px rgba(0, 0, 0, 0.48),
           0 0 20px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent),
-          0 0 28px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
+          0 0 26px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
           inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
       }
 
       html.ag-lbg-enabled .ag-lbg-composer-card.ag-lbg-composer-typing::before {
-        opacity: 0.96;
-        animation: agLbgBorderSpin 2.8s linear infinite;
+        opacity: 1;
       }
 
       @keyframes agLbgBorderSpin {
@@ -2409,27 +2496,34 @@
       #ag-lbg-media-wrap { position: absolute; inset: 0; overflow: hidden; opacity: var(--lbg-media-opacity); transition: opacity 0.3s ease; }
       #ag-lbg-img, #ag-lbg-video {
         position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none;
-        filter: blur(var(--lbg-media-blur)) saturate(calc(var(--lbg-media-sat) + var(--lbg-bpm-boost, 0) * 0.28)) brightness(calc(var(--lbg-media-bright) + var(--lbg-bpm-boost, 0) * 0.06));
+        /* Static filter — never recalculate 18px Gaussian blur per frame (144fps GPU lock!) */
+        filter: blur(var(--lbg-media-blur)) saturate(var(--lbg-media-sat)) brightness(var(--lbg-media-bright));
         transform: translate3d(var(--lbg-px, 0px), var(--lbg-py, 0px), 0) scale(var(--lbg-media-scale));
-        will-change: transform, filter;
+        will-change: transform;
       }
+      /* Zero fullscreen 46px filter blur! Radial gradients are already naturally soft -> saves ~12ms GPU per frame! */
       #ag-lbg-orbs {
         position: absolute; inset: -16%; opacity: var(--lbg-iridescence);
-        mix-blend-mode: screen; filter: blur(42px) saturate(1.4); transition: opacity 0.35s ease;
+        mix-blend-mode: screen;
+        transform: scale(calc(1 + var(--lbg-bass, 0) * 0.055));
+        will-change: transform, opacity;
+        transition: opacity 0.35s ease;
       }
       .ag-lbg-orb { position: absolute; border-radius: 50%; will-change: transform; }
       .ag-lbg-orb-1 { width: 66vmax; height: 66vmax; top: -14%; left: -10%; animation: agLbgDrift1 var(--lbg-anim-dur) ease-in-out infinite alternate; }
       .ag-lbg-orb-2 { width: 62vmax; height: 62vmax; bottom: -18%; right: -12%; animation: agLbgDrift2 calc(var(--lbg-anim-dur) * 1.21) ease-in-out infinite alternate; }
       .ag-lbg-orb-3 { width: 52vmax; height: 52vmax; top: 24%; left: 30%; animation: agLbgDrift3 calc(var(--lbg-anim-dur) * 0.85) ease-in-out infinite alternate; }
 
+      /* No fullscreen 20px CSS blur on canvas — radial gradients are already silky -> 144fps mouse trails! */
       #ag-lbg-fluid-canvas {
         position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
-        mix-blend-mode: screen; filter: blur(20px) saturate(1.55); opacity: 0.68;
+        mix-blend-mode: screen; opacity: 0.72; will-change: contents;
       }
       #ag-lbg-sheen {
-        position: absolute; inset: -50%; opacity: calc(var(--lbg-iridescence) * 0.34);
+        position: absolute; inset: -35%; opacity: calc(var(--lbg-iridescence) * 0.28);
         background: conic-gradient(from 0deg at 50% 50%, rgba(110, 215, 255, 0.24), rgba(195, 115, 255, 0.18), rgba(80, 255, 210, 0.2), rgba(255, 145, 210, 0.16), rgba(110, 215, 255, 0.24));
-        mix-blend-mode: soft-light; animation: agLbgSpin calc(var(--lbg-anim-dur) * 2.0) linear infinite;
+        mix-blend-mode: soft-light; animation: agLbgSpin calc(var(--lbg-anim-dur) * 2.2) linear infinite;
+        will-change: transform;
       }
       #ag-lbg-scrim {
         position: absolute; inset: 0;
@@ -2470,13 +2564,8 @@
         animation-play-state: paused !important;
       }
       html.ag-lbg-enabled #ag-lbg-orbs {
-        filter:
-          blur(46px)
-          saturate(calc(1.35 + var(--lbg-bpm-boost) * 0.45 + var(--lbg-bass) * 0.55))
-          brightness(calc(1 + var(--lbg-bpm-boost) * 0.12 + var(--lbg-bass) * 0.22))
-          hue-rotate(calc(var(--lbg-music-hue) + var(--lbg-chaos-hue)));
-        transform: scale(calc(1 + var(--lbg-bass) * 0.045));
-        transition: opacity 0.35s ease, filter 0.35s ease;
+        transform: scale(calc(1 + var(--lbg-bass, 0) * 0.055 + var(--lbg-bpm-boost, 0) * 0.025));
+        opacity: clamp(0, calc(var(--lbg-iridescence) + var(--lbg-bass, 0) * 0.18), 1);
       }
       html.ag-lbg-chaos-ripple #ag-lbg-scrim {
         animation: agLbgChaosTape 0.36s ease-out;
@@ -2867,10 +2956,10 @@
       #ag-liquid-bg-fab.dragging { cursor: grabbing; transition: none; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), 0 0 28px color-mix(in srgb, var(--hm-c2, #00f5ff) 48%, transparent); }
       #ag-liquid-bg-fab::before {
         content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1.3px;
-        background: conic-gradient(from var(--lbg-border-angle), var(--hm-c2, #00f5ff), var(--hm-c1, #ff2a85), rgba(255, 255, 255, 0.45), var(--hm-c2, #00f5ff));
+        background: linear-gradient(135deg, var(--hm-c2, #00f5ff), rgba(255, 255, 255, 0.32), var(--hm-c1, #ff2a85));
         -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
         -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude;
-        pointer-events: none; animation: agLbgBorderSpin 6s linear infinite; opacity: 0.88;
+        pointer-events: none; opacity: 0.88;
       }
       #ag-liquid-bg-fab:hover {
         opacity: 1;
@@ -2916,6 +3005,43 @@
       .hm-fab-qbtn:hover { background: rgba(255, 255, 255, 0.22); border-color: var(--hm-c2, #00f5ff); color: #fff; }
       .hm-fab-qbtn:active { transform: scale(0.9); }
       .hm-fab-qbtn.on { background: color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent); border-color: var(--hm-c1, #ff2a85); color: #fff; }
+
+      /* Inline Hotline Miami 5h / Weekly Quota Mini-Bar inside Composer next to Model Selector */
+      #ag-lbg-inline-quota {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin-left: 8px;
+        padding: 2px 9px;
+        height: 22px;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, rgba(255, 255, 255, 0.16));
+        background: linear-gradient(125deg, rgba(16, 14, 30, 0.68), rgba(28, 12, 38, 0.64));
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        font-family: "Consolas", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: #f1f5ff;
+        user-select: none;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+      #ag-lbg-inline-quota:hover {
+        border-color: var(--hm-c2, #00f5ff);
+        box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent);
+      }
+      #ag-lbg-inline-quota * { text-shadow: none !important; box-sizing: border-box; }
+      .lbg-iq-slot { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+      .lbg-iq-bar {
+        width: 26px; height: 4px; border-radius: 99px;
+        background: rgba(255, 255, 255, 0.14); overflow: hidden; display: inline-block;
+      }
+      .lbg-iq-fill {
+        height: 100%; border-radius: 99px; transition: width 0.35s ease;
+      }
+      .lbg-iq-sep { width: 1px; height: 10px; background: rgba(255, 255, 255, 0.18); }
 
       /* Integrated Liquid Glass Miami skin over Effort Slider (only when enabled) */
       html.ag-lbg-enabled .ces-section {
@@ -3395,7 +3521,7 @@
   }
 
   function clearGlassSurfaces() {
-    document.querySelectorAll('[data-ag-lbg-surface], [data-ag-lbg-winbtn], [data-ag-lbg-actions], [data-ag-lbg-popover], [data-ag-lbg-chat-text], [data-ag-lbg-heading], [data-ag-lbg-code], [data-ag-lbg-chat-bar], [data-ag-lbg-user-bubble], [data-ag-lbg-pad], [data-ag-lbg-clear-bg]').forEach((el) => {
+    document.querySelectorAll('[data-ag-lbg-surface], [data-ag-lbg-winbtn], [data-ag-lbg-actions], [data-ag-lbg-popover], [data-ag-lbg-chat-text], [data-ag-lbg-heading], [data-ag-lbg-code], [data-ag-lbg-code-card], [data-ag-lbg-diff-card], [data-ag-lbg-chat-bar], [data-ag-lbg-user-bubble], [data-ag-lbg-pad], [data-ag-lbg-clear-bg]').forEach((el) => {
       el.removeAttribute('data-ag-lbg-surface');
       el.removeAttribute('data-ag-lbg-winbtn');
       el.removeAttribute('data-ag-lbg-actions');
@@ -3403,12 +3529,16 @@
       el.removeAttribute('data-ag-lbg-chat-text');
       el.removeAttribute('data-ag-lbg-heading');
       el.removeAttribute('data-ag-lbg-code');
+      el.removeAttribute('data-ag-lbg-code-card');
+      el.removeAttribute('data-ag-lbg-diff-card');
       el.removeAttribute('data-ag-lbg-chat-bar');
       el.removeAttribute('data-ag-lbg-user-bubble');
       el.removeAttribute('data-ag-lbg-pad');
       el.removeAttribute('data-ag-lbg-clear-bg');
       el.style.removeProperty('--ag-lbg-rgb');
     });
+    const iq = document.getElementById('ag-lbg-inline-quota');
+    if (iq) iq.remove();
     document.querySelectorAll('[data-ag-lbg-item], [data-ag-lbg-sec-head], [data-ag-lbg-sec-btn]').forEach((el) => {
       el.removeAttribute('data-ag-lbg-item');
       el.removeAttribute('data-ag-lbg-sec-head');
@@ -3417,6 +3547,27 @@
     });
     checkedSurfaceNodes = new WeakSet();
     checkedBubbleNodes = new WeakSet();
+  }
+
+  function ensureHeading3DLayer(el) {
+    if (!(el instanceof HTMLElement)) return;
+    const rawTxt = (el.textContent || '').trim();
+    if (!rawTxt) return;
+    const existing = el.querySelector(':scope > .ag-lbg-h3d');
+    if (existing) {
+      if (existing.getAttribute('data-text') !== rawTxt) {
+        existing.setAttribute('data-text', rawTxt);
+      }
+      return;
+    }
+    // Wrap children inside .ag-lbg-h3d so text moves in true 3D Z-space while outer heading's laser underline stays rock-steady!
+    const wrap = document.createElement('span');
+    wrap.className = 'ag-lbg-h3d';
+    wrap.setAttribute('data-text', rawTxt);
+    while (el.firstChild) {
+      wrap.appendChild(el.firstChild);
+    }
+    el.appendChild(wrap);
   }
 
   function scanChatTypography() {
@@ -3429,9 +3580,10 @@
       if (!(el instanceof HTMLElement)) continue;
       if (el.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal, [data-ag-overlay-host="1"], aside, nav, header, button, [role="menu"], [role="listbox"], [role="tooltip"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item]')) continue;
       if (el.hasAttribute('data-ag-lbg-chat-text')) {
-        if (el.tagName === 'H1' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '1');
-        else if (el.tagName === 'H2' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '2');
-        else if (el.tagName === 'H3' && !el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', '3');
+        if (el.tagName === 'H1' || el.tagName === 'H2' || el.tagName === 'H3') {
+          if (!el.hasAttribute('data-ag-lbg-heading')) el.setAttribute('data-ag-lbg-heading', el.tagName.slice(1));
+          ensureHeading3DLayer(el);
+        }
         continue;
       }
       const rect = el.getBoundingClientRect();
@@ -3439,33 +3591,76 @@
       if (rect.left < 200) continue; // skip left sidebar
 
       el.setAttribute('data-ag-lbg-chat-text', '1');
-      if (el.tagName === 'H1') el.setAttribute('data-ag-lbg-heading', '1');
-      else if (el.tagName === 'H2') el.setAttribute('data-ag-lbg-heading', '2');
-      else if (el.tagName === 'H3') el.setAttribute('data-ag-lbg-heading', '3');
+      if (el.tagName === 'H1' || el.tagName === 'H2' || el.tagName === 'H3') {
+        el.setAttribute('data-ag-lbg-heading', el.tagName.slice(1));
+        ensureHeading3DLayer(el);
+      }
     }
 
+    // Style code blocks AND their outer card container (header with language + copy buttons + pre)
     const codeBlocks = chatRoot.querySelectorAll('pre');
     for (const pre of codeBlocks) {
       if (!(pre instanceof HTMLElement)) continue;
-      if (pre.hasAttribute('data-ag-lbg-code')) continue;
       if (pre.closest('#ag-liquid-bg-studio, aside, nav')) continue;
-      const rect = pre.getBoundingClientRect();
-      if (rect.width < 140 || rect.left < 200) continue;
-      pre.setAttribute('data-ag-lbg-code', '1');
+      if (!pre.hasAttribute('data-ag-lbg-code')) {
+        const rect = pre.getBoundingClientRect();
+        if (rect.width < 140 || rect.left < 200) continue;
+        pre.setAttribute('data-ag-lbg-code', '1');
+      }
+      if (!pre.closest('[data-ag-lbg-code-card="1"]')) {
+        let cur = pre.parentElement;
+        for (let d = 0; d < 4 && cur && cur !== chatRoot; d++) {
+          if (cur instanceof HTMLElement && cur.children.length <= 4) {
+            const cr = cur.getBoundingClientRect();
+            const pr = pre.getBoundingClientRect();
+            if (cr.width >= pr.width && cr.width <= pr.width + 60 && cr.height >= pr.height && cr.height <= pr.height + 76) {
+              const cs = window.getComputedStyle(cur);
+              if (parseFloat(cs.borderTopLeftRadius || '0') >= 6 || parseFloat(cs.borderTopWidth || '0') >= 1) {
+                cur.setAttribute('data-ag-lbg-code-card', '1');
+                break;
+              }
+            }
+          }
+          cur = cur.parentElement;
+        }
+      }
     }
 
-    // Style wide collapsible/thinking/status bars in chat (e.g., "Worked for 10m >", "1 file changed")
+    // Style wide collapsible/thinking/status bars + "N files changed +X -Y | Review" cards
     const chatBars = chatRoot.querySelectorAll('button, [role="button"], summary, div');
     const workedBarsFound = new Set();
     let latestWorkedText = '';
     for (const el of chatBars) {
       if (!(el instanceof HTMLElement)) continue;
-      if (el.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, .ag-lbg-composer-card')) continue;
+      if (el.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, [data-ag-lbg-code-card], .ag-lbg-composer-card')) continue;
       if (el.children.length > 6) continue;
       const rect = el.getBoundingClientRect();
-      if (rect.left < 200 || rect.width < 140 || rect.height < 18 || rect.height > 58) continue;
+      if (rect.left < 200 || rect.width < 140 || rect.height < 18 || rect.height > 72) continue;
       const txt = (el.textContent || '').trim();
-      if (!txt || txt.length > 90) continue;
+      if (!txt || txt.length > 120) continue;
+
+      if (/\d+\s+files?\s+changed/i.test(txt)) {
+        // Walk up to the outer bordered pill that wraps BOTH "N files changed" and the "Review" button
+        let card = el;
+        let cur = el;
+        for (let d = 0; d < 4 && cur && cur !== chatRoot; d++) {
+          if (cur instanceof HTMLElement) {
+            const cr = cur.getBoundingClientRect();
+            if (cr.height >= 28 && cr.height <= 74 && cr.width >= 260 && cr.left >= 200 && cur.children.length <= 5) {
+              const cs = window.getComputedStyle(cur);
+              if (parseFloat(cs.borderTopLeftRadius || '0') >= 8) {
+                card = cur;
+              }
+            }
+          }
+          cur = cur.parentElement;
+        }
+        if (!card.hasAttribute('data-ag-lbg-diff-card')) {
+          card.setAttribute('data-ag-lbg-diff-card', '1');
+        }
+        continue;
+      }
+
       if (/^worked for\s+\d+/i.test(txt)) {
         let bar = el;
         const p = el.parentElement;
@@ -3478,7 +3673,7 @@
         workedBarsFound.add(bar);
         latestWorkedText = txt.split('\n')[0].slice(0, 32);
         if (!bar.hasAttribute('data-ag-lbg-chat-bar')) bar.setAttribute('data-ag-lbg-chat-bar', '1');
-      } else if (!el.hasAttribute('data-ag-lbg-chat-bar') && /^(thought for|thinking|running|ran |\d+\s+file)/i.test(txt)) {
+      } else if (!el.hasAttribute('data-ag-lbg-chat-bar') && /^(thought for|thinking|running|ran )/i.test(txt)) {
         let bar = el;
         const p = el.parentElement;
         if (p instanceof HTMLElement && !p.closest('#ag-liquid-bg-studio, pre, .ag-lbg-composer-card')) {
@@ -3816,6 +4011,95 @@
     if (pop) pop.style.right = `${Math.max(16, rightOffset - 12)}px`;
   }
 
+  function renderInlineQuotaBar() {
+    const cfg = currentState && currentState.config;
+    const existing = document.getElementById('ag-lbg-inline-quota');
+    if (!cfg || !cfg.enabled || cfg.inlineQuotaBar === false) {
+      if (existing) existing.remove();
+      return;
+    }
+
+    const card = activeComposerEl && activeComposerEl.isConnected
+      ? activeComposerEl
+      : document.querySelector('.ag-lbg-composer-card');
+    if (!card) return;
+
+    // Locate the model selector button ("Gemini Neon High v" / "Claude ..." / "No Model Selected") inside the composer footer
+    let modelBtn = null;
+    const btns = card.querySelectorAll('button, [role="button"]');
+    for (const b of btns) {
+      if (!(b instanceof HTMLElement)) continue;
+      if (b.id === 'ag-lbg-inline-quota') continue;
+      const t = (b.textContent || '').trim();
+      if (/(gemini|claude|orchestrator|gpt|o3|o4|no model)/i.test(t) && t.length <= 54) {
+        modelBtn = b;
+        break;
+      }
+    }
+    if (!modelBtn || !modelBtn.parentElement) return;
+
+    let badge = existing;
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.id = 'ag-lbg-inline-quota';
+      badge.title = 'Hotline 5h & Weekly Limits (Click to refresh / Open HUD settings)';
+      badge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        playKeySound('ui');
+        void pollUsageOnce();
+        showToast('Quotas refreshed');
+      });
+    }
+    if (badge.parentElement !== modelBtn.parentElement || badge.previousElementSibling !== modelBtn) {
+      modelBtn.insertAdjacentElement('afterend', badge);
+    }
+
+    const q = usageData && usageData.quotas;
+    let pct5h = null;
+    let pctWk = null;
+    let lbl5h = '5H --';
+    let lblWk = 'WK --';
+
+    if (q) {
+      if (q.hasOfficial5h && q.remaining5hPct != null) {
+        pct5h = Math.round(q.remaining5hPct);
+        lbl5h = `5H ${pct5h}%`;
+      } else if (q.cycle5h && q.cycle5h.tokens > 0) {
+        lbl5h = `5H ${fmtTokensShort(q.cycle5h.tokens)}`;
+      }
+
+      if (q.hasOfficialWeekly && q.remainingWeeklyPct != null) {
+        pctWk = Math.round(q.remainingWeeklyPct);
+        lblWk = `WK ${pctWk}%`;
+      } else if (q.localWeeklyTokenPct != null) {
+        pctWk = Math.max(0, Math.min(100, Math.round(100 - q.localWeeklyTokenPct)));
+        lblWk = `WK ${pctWk}%`;
+      }
+    }
+
+    const colFor = (p) => (p == null ? '#94a3b8' : (p <= 20 ? '#ff2a85' : p <= 45 ? '#ffe600' : '#00f5ff'));
+    const c5 = colFor(pct5h);
+    const cw = colFor(pctWk);
+    const w5 = pct5h != null ? Math.max(4, Math.min(100, pct5h)) : 0;
+    const ww = pctWk != null ? Math.max(4, Math.min(100, pctWk)) : 0;
+    const tipParts = [];
+    if (q && q.desc5h) tipParts.push(q.desc5h);
+    if (q && q.descWeekly) tipParts.push(q.descWeekly);
+    if (tipParts.length > 0) badge.title = tipParts.join('\n');
+
+    badge.innerHTML = `
+      <span class="lbg-iq-slot">
+        <span style="color:${c5};">${lbl5h}</span>
+        ${pct5h != null ? `<span class="lbg-iq-bar"><span class="lbg-iq-fill" style="width:${w5}%;background:linear-gradient(90deg,#ff2a85,${c5});"></span></span>` : ''}
+      </span>
+      <span class="lbg-iq-sep"></span>
+      <span class="lbg-iq-slot">
+        <span style="color:${cw};">${lblWk}</span>
+        ${pctWk != null ? `<span class="lbg-iq-bar"><span class="lbg-iq-fill" style="width:${ww}%;background:linear-gradient(90deg,#a855f7,${cw});"></span></span>` : ''}
+      </span>
+    `;
+  }
+
   function scanComposerCard() {
     const input = document.querySelector('textarea:not(#ag-liquid-bg-studio *), [contenteditable="true"]:not(#ag-liquid-bg-studio *)');
     if (input instanceof HTMLElement) {
@@ -3825,7 +4109,10 @@
         if (document.activeElement === input || card.contains(document.activeElement)) {
           card.classList.add('ag-lbg-composer-focused');
           activeComposerEl = card;
+        } else if (!activeComposerEl || !activeComposerEl.isConnected) {
+          activeComposerEl = card;
         }
+        renderInlineQuotaBar();
       }
     }
   }
@@ -4065,6 +4352,7 @@
     void syncEffortSliderRuntime(cfg);
     updateMaskVisuals();
     renderUsageHud();
+    renderInlineQuotaBar();
     renderMiniPlayer();
     if (studioOpen && shouldRerenderStudio && !isDraggingSlider) renderStudio();
   }
@@ -4322,7 +4610,7 @@
     if (document.hidden) return;
     const cfg = currentState && currentState.config;
     if (!cfg || !cfg.enabled) return;
-    if (cfg.usageHud !== true && cfg.aiFeedEnabled === false && cfg.showAccountName === false) return;
+    if (cfg.usageHud !== true && cfg.inlineQuotaBar === false && cfg.aiFeedEnabled === false && cfg.showAccountName === false) return;
     if (typeof api.getUsage !== 'function') return;
     try {
       const res = await api.getUsage();
@@ -4330,6 +4618,7 @@
         usageData = res;
         updateMaskVisuals();
         if (cfg.usageHud === true) renderUsageHud();
+        renderInlineQuotaBar();
         updateAiFeedFromUsage(res);
         checkAutoProjectProfile(res.activeTitle || '');
       }
@@ -5235,9 +5524,10 @@
         </div>
         <div style="font-size:10px;opacity:0.66;margin-bottom:10px;">${effortLine}</div>
 
-        <div class="lbg-section">Usage HUD, AI Mission Feed &amp; Bubble</div>
+        <div class="lbg-section">Usage HUD, Inline 5h/Wk Bar &amp; Bubble</div>
         <div class="lbg-toggles">
-          <button class="lbg-chip ${cfg.usageHud === true ? 'active' : ''}" id="lbg-hud-en">Usage HUD</button>
+          <button class="lbg-chip ${cfg.inlineQuotaBar !== false ? 'active' : ''}" id="lbg-hud-inline-q">Inline 5h/Wk Bar</button>
+          <button class="lbg-chip ${cfg.usageHud === true ? 'active' : ''}" id="lbg-hud-en">Topbar Usage HUD</button>
           <button class="lbg-chip ${cfg.hideExternalUsageBar !== false ? 'active' : ''}" id="lbg-hud-hide-ext">Hide Old UM Bar</button>
           <button class="lbg-chip ${cfg.aiFeedEnabled !== false ? 'active' : ''}" id="lbg-hud-aifeed">AI Feed (Auto-RU)</button>
           <button class="lbg-chip ${cfg.showAccountName !== false ? 'active' : ''}" id="lbg-hud-accname">Account on Bubble</button>
@@ -5346,6 +5636,10 @@
         playKeySound('ui');
         void savePatch({ effortTicks: btn.getAttribute('data-eff-ticks') }, true);
       });
+    });
+    panel.querySelector('#lbg-hud-inline-q')?.addEventListener('click', () => {
+      playKeySound('ui');
+      void savePatch({ inlineQuotaBar: cfg.inlineQuotaBar === false }, true).then(() => { void pollUsageOnce(); });
     });
     panel.querySelector('#lbg-hud-en')?.addEventListener('click', () => {
       playKeySound('ui');
@@ -5761,9 +6055,12 @@
     scheduleScan(160);
   });
 
-  // Instant 1-rAF scroll handler so scrolled sidebar/chat cards style on the VERY next frame (zero pop-in delay!)
+  // 144Hz throttled scroll scanner (max once per 120ms so scroll never drops a single frame!)
+  let lastScrollScanTs = 0;
   window.addEventListener('scroll', () => {
-    if (fastScrollRaf) return;
+    const now = performance.now();
+    if (fastScrollRaf || now - lastScrollScanTs < 120) return;
+    lastScrollScanTs = now;
     fastScrollRaf = requestAnimationFrame(() => {
       fastScrollRaf = 0;
       try {
@@ -5796,13 +6093,13 @@
 
     for (const m of mutations) {
       const tgt = m.target;
-      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
+      if (tgt instanceof HTMLElement && tgt.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) {
         continue;
       }
       relevant = true;
       for (const node of m.addedNodes) {
         if (!(node instanceof HTMLElement)) continue;
-        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
+        if (node.closest('#ag-liquid-bg-root, #ag-liquid-bg-studio, #ag-liquid-bg-fab, #ag-liquid-bg-fx, #ag-lbg-hm-hud, #ag-lbg-hm-vhs, #ag-lbg-hm-stage, #ag-lbg-hm-scanlines, #ag-lbg-usage-hud, #ag-lbg-usage-popover, #ag-lbg-mini-player, #ag-lbg-ai-feed, #ag-lbg-fab-whisper, #ag-lbg-inline-quota, #ag-usage-monitor-capsule, #ag-usage-monitor-portal')) continue;
         const stAttr = node.getAttribute('style') || '';
         const roleAttr = node.getAttribute('role') || '';
         if (
@@ -5825,9 +6122,10 @@
               node.setAttribute('data-ag-lbg-code', '1');
             } else {
               node.setAttribute('data-ag-lbg-chat-text', '1');
-              if (node.tagName === 'H1') node.setAttribute('data-ag-lbg-heading', '1');
-              else if (node.tagName === 'H2') node.setAttribute('data-ag-lbg-heading', '2');
-              else if (node.tagName === 'H3') node.setAttribute('data-ag-lbg-heading', '3');
+              if (node.tagName === 'H1' || node.tagName === 'H2' || node.tagName === 'H3') {
+                node.setAttribute('data-ag-lbg-heading', node.tagName.slice(1));
+                ensureHeading3DLayer(node);
+              }
             }
           }
         }

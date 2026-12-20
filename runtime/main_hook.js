@@ -32,6 +32,8 @@
     const UM_DATA_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'sidecar_data', 'usage-monitor', 'panel', 'data');
     const UM_SNAPSHOT_PATH = path.join(UM_DATA_DIR, 'cli-status-snapshot.json');
     const UM_SETTINGS_PATH = path.join(UM_DATA_DIR, 'settings.json');
+    const DAEMON_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'daemon');
+    const ROLLBACK_STAGE_DIR = path.join(DATA_DIR, 'update_rollback');
 
     const GITHUB_OWNER = 'Wenslpal';
     const GITHUB_REPO = 'antigravity-liquid-glass';
@@ -96,6 +98,7 @@
       ostLastTrack: '',
       focusMode: false,
       usageHud: false,
+      inlineQuotaBar: true,
       hideExternalUsageBar: true,
       usageWeeklyTokenBudget: 150000000,
       usageWeeklyCostBudget: 100,
@@ -246,11 +249,153 @@
       return base.length > 0 ? base : `media_${Date.now()}.png`;
     }
 
-    // --- Integrated Usage Monitor Telemetry Collector ---
+    // --- Native Antigravity Language Server Direct Quota + Usage Telemetry ---
     let cachedUmPort = 0;
     let lastPortScanMs = 0;
     let cachedUsagePayload = null;
     let lastUsageFetchMs = 0;
+    let cachedLsData = null;
+    let lastLsFetchMs = 0;
+
+    function httpPostJsonLocal(port, reqPath, bodyObj, headers = {}, timeoutMs = 2200) {
+      return new Promise((resolve) => {
+        if (!port) { resolve(null); return; }
+        const bodyStr = JSON.stringify(bodyObj || {});
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port,
+          path: reqPath,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Connect-Protocol-Version': '1',
+            'Content-Length': Buffer.byteLength(bodyStr),
+            ...headers,
+          },
+          timeout: timeoutMs,
+        }, (res) => {
+          if (res.statusCode !== 200) {
+            res.resume();
+            resolve(null);
+            return;
+          }
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+            } catch {
+              resolve(null);
+            }
+          });
+        });
+        req.on('timeout', () => { try { req.destroy(); } catch {} resolve(null); });
+        req.on('error', () => resolve(null));
+        req.write(bodyStr);
+        req.end();
+      });
+    }
+
+    function discoverNativeLsHubs() {
+      const hubs = [];
+      try {
+        if (!fs.existsSync(DAEMON_DIR)) return hubs;
+        const files = fs.readdirSync(DAEMON_DIR)
+          .filter((f) => /^hub_\d+\.json$/i.test(f))
+          .map((f) => {
+            const full = path.join(DAEMON_DIR, f);
+            let mtime = 0;
+            try { mtime = fs.statSync(full).mtimeMs; } catch {}
+            return { full, mtime };
+          })
+          .sort((a, b) => b.mtime - a.mtime)
+          .slice(0, 4);
+        for (const item of files) {
+          const parsed = readJsonFile(item.full, null);
+          if (parsed && parsed.httpPort) {
+            hubs.push({
+              port: Number(parsed.httpPort),
+              csrf: String(parsed.csrfToken || ''),
+              pid: Number(parsed.pid || 0),
+            });
+          }
+        }
+      } catch {}
+      return hubs;
+    }
+
+    async function fetchNativeLsQuotas() {
+      const now = Date.now();
+      if (cachedLsData && now - lastLsFetchMs < 9000) return cachedLsData;
+      const hubs = discoverNativeLsHubs();
+      for (const hub of hubs) {
+        const hdr = hub.csrf ? { 'X-Codeium-Csrf-Token': hub.csrf } : {};
+        const statusRes = await httpPostJsonLocal(
+          hub.port,
+          '/exa.language_server_pb.LanguageServerService/GetUserStatus',
+          {},
+          hdr,
+          1800
+        );
+        if (!statusRes || !statusRes.userStatus) continue;
+        const quotaRes = await httpPostJsonLocal(
+          hub.port,
+          '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary',
+          {},
+          hdr,
+          1800
+        );
+        const us = statusRes.userStatus || {};
+        const groups = (quotaRes && quotaRes.response && Array.isArray(quotaRes.response.groups))
+          ? quotaRes.response.groups
+          : [];
+        const gemGroup = groups.find((g) => /gemini/i.test(String((g && g.displayName) || ''))) || groups[0] || null;
+        const buckets = (gemGroup && Array.isArray(gemGroup.buckets)) ? gemGroup.buckets : [];
+        const b5h = buckets.find((b) => b && (b.window === '5h' || /5h/i.test(String(b.bucketId || '')))) || null;
+        const bWk = buckets.find((b) => b && (b.window === 'weekly' || /weekly/i.test(String(b.bucketId || '')))) || null;
+
+        let frac5h = b5h && typeof b5h.remainingFraction === 'number' ? b5h.remainingFraction : null;
+        let reset5h = (b5h && b5h.resetTime) || null;
+        let fracWk = bWk && typeof bWk.remainingFraction === 'number' ? bWk.remainingFraction : null;
+        let resetWk = (bWk && bWk.resetTime) || null;
+
+        // Fallback to first Gemini model's quotaInfo if RetrieveUserQuotaSummary omits 5h bucket
+        if (frac5h == null) {
+          const cfgs = (us.cascadeModelConfigData && Array.isArray(us.cascadeModelConfigData.clientModelConfigs))
+            ? us.cascadeModelConfigData.clientModelConfigs
+            : [];
+          const gemCfg = cfgs.find((c) => c && c.quotaInfo && typeof c.quotaInfo.remainingFraction === 'number' && /gemini/i.test(String(c.label || '')));
+          if (gemCfg) {
+            frac5h = gemCfg.quotaInfo.remainingFraction;
+            reset5h = gemCfg.quotaInfo.resetTime || reset5h;
+          }
+        }
+
+        const ps = us.planStatus || {};
+        const pi = ps.planInfo || {};
+        cachedLsData = {
+          ok: true,
+          name: String(us.name || ''),
+          email: String(us.email || ''),
+          tierName: String((us.userTier && us.userTier.name) || pi.planName || ''),
+          planName: String(pi.planName || ''),
+          availPromptCredits: ps.availablePromptCredits != null ? Number(ps.availablePromptCredits) : null,
+          monthlyPromptCredits: pi.monthlyPromptCredits != null ? Number(pi.monthlyPromptCredits) : null,
+          remaining5hPct: frac5h != null ? Math.max(0, Math.min(100, frac5h * 100)) : null,
+          used5hPct: frac5h != null ? Math.max(0, Math.min(100, (1 - frac5h) * 100)) : null,
+          reset5h,
+          remainingWeeklyPct: fracWk != null ? Math.max(0, Math.min(100, fracWk * 100)) : null,
+          usedWeeklyPct: fracWk != null ? Math.max(0, Math.min(100, (1 - fracWk) * 100)) : null,
+          resetWeekly: resetWk,
+          desc5h: (b5h && b5h.description) || '',
+          descWeekly: (bWk && bWk.description) || '',
+          ts: now,
+        };
+        lastLsFetchMs = now;
+        return cachedLsData;
+      }
+      return cachedLsData;
+    }
 
     function httpGetJsonLocal(port, reqPath, timeoutMs = 1800) {
       return new Promise((resolve) => {
@@ -310,24 +455,34 @@
       return ports;
     }
 
-    function buildNormalizedUsage(rawTel, snap, umSettings, cfg) {
+    function buildNormalizedUsage(rawTel, snap, umSettings, cfg, nativeLs) {
       const weeklyTokenBudget = Number(cfg.usageWeeklyTokenBudget || (umSettings && umSettings.weeklyTokenBudget) || 150000000);
       const weeklyCostBudget = Number(cfg.usageWeeklyCostBudget || (umSettings && umSettings.weeklyCostBudget) || 100);
-      const quotaDisplayMode = (umSettings && umSettings.quotaDisplayMode) || 'used';
+      const quotaDisplayMode = (umSettings && umSettings.quotaDisplayMode) || 'remaining';
 
       const quotasRoot = (rawTel && rawTel.quotas) || (snap && snap.quotas) || {};
       const pool = quotasRoot.activePool || (Array.isArray(quotasRoot.pools) && quotasRoot.pools[0]) || {};
       const cycle5h = pool.cycle5h || { calls: 0, tokens: 0, costUsd: 0 };
       const cycleWeekly = pool.cycleWeekly || { calls: 0, tokens: 0, costUsd: 0 };
 
-      const hasOfficial5h = Boolean(pool.has5h && (pool.usedPct != null || pool.remainingPct != null));
-      const hasOfficialWeekly = Boolean(pool.hasWeekly && (pool.weeklyUsedPct != null || pool.weeklyRemainingPct != null));
+      const lsHas5h = Boolean(nativeLs && nativeLs.remaining5hPct != null);
+      const lsHasWk = Boolean(nativeLs && nativeLs.remainingWeeklyPct != null);
+
+      const hasOfficial5h = lsHas5h || Boolean(pool.has5h && (pool.usedPct != null || pool.remainingPct != null));
+      const hasOfficialWeekly = lsHasWk || Boolean(pool.hasWeekly && (pool.weeklyUsedPct != null || pool.weeklyRemainingPct != null));
+
+      const remaining5hPct = lsHas5h
+        ? Number(nativeLs.remaining5hPct)
+        : (pool.remainingPct != null ? Number(pool.remainingPct) : (pool.usedPct != null ? Math.max(0, 100 - Number(pool.usedPct)) : null));
+      const remainingWeeklyPct = lsHasWk
+        ? Number(nativeLs.remainingWeeklyPct)
+        : (pool.weeklyRemainingPct != null ? Number(pool.weeklyRemainingPct) : (pool.weeklyUsedPct != null ? Math.max(0, 100 - Number(pool.weeklyUsedPct)) : null));
 
       const official5hPct = hasOfficial5h
-        ? (quotaDisplayMode === 'remaining' ? Number(pool.remainingPct) : Number(pool.usedPct != null ? pool.usedPct : (100 - Number(pool.remainingPct))))
+        ? (quotaDisplayMode === 'used' ? (100 - remaining5hPct) : remaining5hPct)
         : null;
       const officialWeeklyPct = hasOfficialWeekly
-        ? (quotaDisplayMode === 'remaining' ? Number(pool.weeklyRemainingPct) : Number(pool.weeklyUsedPct != null ? pool.weeklyUsedPct : (100 - Number(pool.weeklyRemainingPct))))
+        ? (quotaDisplayMode === 'used' ? (100 - remainingWeeklyPct) : remainingWeeklyPct)
         : null;
 
       const localWeeklyTokenPct = weeklyTokenBudget > 0 ? Math.min(999, (Number(cycleWeekly.tokens || 0) / weeklyTokenBudget) * 100) : 0;
@@ -351,7 +506,15 @@
       const cacheHitPct = ac ? (ac.sessionCacheHitPct ?? ac.latestCacheHitPct ?? null) : null;
 
       const ctx = (ac && ac.context) || null;
-      const account = (rawTel && rawTel.account) || null;
+      const account = (nativeLs && nativeLs.name)
+        ? {
+            name: nativeLs.name,
+            email: nativeLs.email,
+            tierName: nativeLs.tierName,
+            planName: nativeLs.planName,
+            totalConversations: Number((rawTel && rawTel.account && rawTel.account.totalConversations) || 0),
+          }
+        : ((rawTel && rawTel.account) || null);
       const consumption = (rawTel && rawTel.consumption) || null;
       const la = (ac && ac.liveActivity) || null;
       const taskSteps = (la && la.taskSteps && Array.isArray(la.taskSteps.items))
@@ -369,7 +532,7 @@
 
       return {
         ok: true,
-        source: rawTel ? 'sidecar' : (snap ? 'snapshot' : 'offline'),
+        source: nativeLs ? (rawTel ? 'ls+sidecar' : 'native-ls') : (rawTel ? 'sidecar' : (snap ? 'snapshot' : 'offline')),
         ts: Date.now(),
         isRunning: Boolean((ac && ac.isRunning) || activeCount > 0),
         activeCount,
@@ -411,10 +574,14 @@
           displayMode: quotaDisplayMode,
           hasOfficial5h,
           hasOfficialWeekly,
+          remaining5hPct,
+          remainingWeeklyPct,
           official5hPct,
           officialWeeklyPct,
-          reset5h: pool.resetTime || null,
-          resetWeekly: pool.weeklyResetTime || null,
+          reset5h: (nativeLs && nativeLs.reset5h) || pool.resetTime || null,
+          resetWeekly: (nativeLs && nativeLs.resetWeekly) || pool.weeklyResetTime || null,
+          desc5h: (nativeLs && nativeLs.desc5h) || '',
+          descWeekly: (nativeLs && nativeLs.descWeekly) || '',
           cycle5h: {
             calls: Number(cycle5h.calls || 0),
             tokens: Number(cycle5h.tokens || 0),
@@ -430,7 +597,7 @@
           localWeeklyTokenPct,
           localWeeklyCostPct,
           note: (!hasOfficial5h && !hasOfficialWeekly)
-            ? 'Google Teams Premium скрывает официальные % G5h/Gw — идёт локальный учёт бюджета'
+            ? 'Google Teams скрывает официальные % G5h/Gw — идёт локальный расчёт'
             : '',
         },
         account: account ? {
@@ -450,23 +617,25 @@
 
     async function collectUsageTelemetry() {
       const now = Date.now();
-      if (cachedUsagePayload && now - lastUsageFetchMs < 1500) {
+      if (cachedUsagePayload && now - lastUsageFetchMs < 2000) {
         return cachedUsagePayload;
       }
       const cfg = readConfigSafe();
       const umSettings = readJsonFile(UM_SETTINGS_PATH, {});
       const snap = readJsonFile(UM_SNAPSHOT_PATH, null);
 
+      const nativeLs = await fetchNativeLsQuotas();
+
       let rawTel = null;
       if (cachedUmPort) {
-        rawTel = await httpGetJsonLocal(cachedUmPort, '/api/telemetry', 1600);
+        rawTel = await httpGetJsonLocal(cachedUmPort, '/api/telemetry', 1200);
         if (!rawTel) cachedUmPort = 0;
       }
-      if (!rawTel && now - lastPortScanMs > 5000) {
+      if (!rawTel && now - lastPortScanMs > 12000) {
         lastPortScanMs = now;
         const candidates = discoverUsageMonitorPorts();
         for (const p of candidates) {
-          const probe = await httpGetJsonLocal(p, '/api/telemetry', 1600);
+          const probe = await httpGetJsonLocal(p, '/api/telemetry', 1200);
           if (probe && probe.quotas) {
             cachedUmPort = p;
             rawTel = probe;
@@ -475,7 +644,7 @@
         }
       }
 
-      cachedUsagePayload = buildNormalizedUsage(rawTel, snap, umSettings, cfg);
+      cachedUsagePayload = buildNormalizedUsage(rawTel, snap, umSettings, cfg, nativeLs);
       lastUsageFetchMs = now;
       return cachedUsagePayload;
     }
@@ -709,7 +878,8 @@
           downloaded.set(rel, buf);
         }
 
-        // Validate critical files before touching disk
+        // Validate syntax and markers of EVERY JS file before touching disk!
+        const vm = require('vm');
         const manifestText = downloaded.get('plugin.json').toString('utf8');
         const parsedManifest = JSON.parse(manifestText);
         if (!parsedManifest || !parsedManifest.version) {
@@ -717,13 +887,34 @@
         }
         const clientRaw = downloaded.get('runtime/client.js').toString('utf8');
         const mainRaw = downloaded.get('runtime/main_hook.js').toString('utf8');
-        if (clientRaw.length < 1000 || !mainRaw.includes('__AG_LIQUID_BG_MAIN_START__')) {
+        const preloadRaw = downloaded.get('runtime/preload_hook.js').toString('utf8');
+        if (clientRaw.length < 1000 || !mainRaw.includes('__AG_LIQUID_BG_MAIN_START__') || !preloadRaw.includes('__AG_LIQUID_BG_PRELOAD_START__')) {
           throw new Error('Downloaded runtime files failed integrity check');
         }
+        for (const [label, src] of [['client.js', clientRaw], ['main_hook.js', mainRaw], ['preload_hook.js', preloadRaw]]) {
+          try {
+            new vm.Script(src, { filename: label });
+          } catch (synErr) {
+            throw new Error(`Syntax error in downloaded ${label}: ${synErr.message}`);
+          }
+        }
 
-        // Snapshot pre-update ASAR hook hashes
+        // Snapshot pre-update ASAR hook hashes + backup current files for automatic rollback on write error
         const prevMainHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'main_hook.js'));
         const prevPreloadHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'preload_hook.js'));
+        const backedUp = [];
+        try {
+          fs.mkdirSync(ROLLBACK_STAGE_DIR, { recursive: true });
+          for (const rel of UPDATE_FILES) {
+            const curPath = path.join(PLUGIN_ROOT, rel);
+            if (fs.existsSync(curPath)) {
+              const bakDest = path.join(ROLLBACK_STAGE_DIR, rel);
+              fs.mkdirSync(path.dirname(bakDest), { recursive: true });
+              fs.copyFileSync(curPath, bakDest);
+              backedUp.push({ rel, bakDest, curPath });
+            }
+          }
+        } catch {}
 
         // Re-attach local extracted Hotline Miami asset pack if present on disk
         let finalClientText = clientRaw;
@@ -736,17 +927,24 @@
           } catch {}
         }
 
-        // Write all files atomically (never touches data/ or backups/)
-        for (const [rel, buf] of downloaded.entries()) {
-          const dest = path.join(PLUGIN_ROOT, rel);
-          if (rel === 'runtime/client.js') {
-            writeFileAtomic(dest, finalClientText);
-          } else {
-            fs.mkdirSync(path.dirname(dest), { recursive: true });
-            const tmp = `${dest}.${process.pid}.tmp`;
-            fs.writeFileSync(tmp, buf);
-            fs.renameSync(tmp, dest);
+        // Write all files atomically with full rollback if any file write fails
+        try {
+          for (const [rel, buf] of downloaded.entries()) {
+            const dest = path.join(PLUGIN_ROOT, rel);
+            if (rel === 'runtime/client.js') {
+              writeFileAtomic(dest, finalClientText);
+            } else {
+              fs.mkdirSync(path.dirname(dest), { recursive: true });
+              const tmp = `${dest}.${process.pid}.tmp`;
+              fs.writeFileSync(tmp, buf);
+              fs.renameSync(tmp, dest);
+            }
           }
+        } catch (writeErr) {
+          for (const b of backedUp) {
+            try { fs.copyFileSync(b.bakDest, b.curPath); } catch {}
+          }
+          throw writeErr;
         }
 
         const nextMainHash = sha256File(path.join(PLUGIN_ROOT, 'runtime', 'main_hook.js'));

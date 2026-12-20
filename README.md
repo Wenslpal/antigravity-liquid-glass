@@ -20,7 +20,8 @@
 
 | Module | What it does |
 | :--- | :--- |
-| **Liquid Glass & Miami 3D Text** | Frosted glass surfaces, 6 animated aurora presets, photo / GIF / looping MP4 & WebM wallpapers streamed locally over `127.0.0.1` (`Range` bytes), fluid ink & water-ripple trails, and sculpted *"THE EDITOR"* 3D perspective headings & clean bold extrusion. |
+| **Liquid Glass & Real 3D Text** | 144Hz GPU-composited frosted glass (including code cards & diff review bars), 6 animated aurora presets, photo/GIF/MP4/WebM wallpapers over `127.0.0.1`, and true 3-layer Z-depth Hotline 3D headings with a stationary neon laser bar. |
+| **Inline Hotline 5h/Wk Quota Pill** | Reads Antigravity's native Language Server directly (no standalone usage-monitor needed) and renders a compact Hotline Miami `5H / WK` mini-bar right beside your model selector. |
 | **Integrated Reasoning Effort Slider** | Built-in physical Codex/Claude effort slider inside the model picker with 1-click ON/OFF toggle, animation/tick controls, Liquid Glass styling, and automatic upstream GitHub updates. |
 | **Spotify-Style Floating OST Player** | Draggable auto-compact glass pill that expands on hover with a live 10-bar Web Audio spectrum, clickable scrub bar, Shuffle, and **Club Muffle** low-pass filter. |
 | **Audio-Reactive Visuals** | Real-time `AnalyserNode` FFT makes background orbs, glass composer rim, fluid splashes, and the mascot bubble pulse with the bassline. |
