@@ -1923,83 +1923,100 @@
           inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
       }
 
-      /* Chat code cards (wrapper + pre + header bar + copy icons): unified Liquid Glass Miami card */
+      /* Chat code cards (wrapper + header + pre + inner wrappers): genuine translucent Liquid Glass Miami */
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(145deg, rgba(12, 16, 30, 0.72) 0%, rgba(24, 13, 38, 0.74) 55%, rgba(10, 22, 34, 0.72) 100%) !important;
-        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 24%, rgba(255, 255, 255, 0.14)) !important;
+        background-image:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 42%, rgba(0, 0, 0, 0.06) 100%),
+          linear-gradient(135deg, rgba(14, 20, 36, 0.44) 0%, rgba(30, 14, 46, 0.42) 52%, rgba(10, 26, 40, 0.44) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.16)) !important;
         border-radius: 14px !important;
         box-shadow:
-          0 10px 28px rgba(0, 0, 0, 0.38),
-          inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+          0 10px 28px rgba(0, 0, 0, 0.34),
+          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 10%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
         overflow: hidden !important;
         transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"]:hover {
-        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 45%, rgba(0, 245, 255, 0.35)) !important;
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 55%, rgba(0, 245, 255, 0.42)) !important;
         box-shadow:
-          0 12px 32px rgba(0, 0, 0, 0.45),
-          0 0 16px color-mix(in srgb, var(--hm-c2, #00f5ff) 14%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+          0 12px 32px rgba(0, 0, 0, 0.42),
+          0 0 20px color-mix(in srgb, var(--hm-c1, #ff2a85) 18%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
       }
-      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] > div:first-child {
-        background: linear-gradient(90deg, rgba(255, 42, 133, 0.12), rgba(0, 245, 255, 0.10), rgba(168, 85, 247, 0.10)) !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
-      }
+      /* Wipe ALL opaque nested Tailwind dark backgrounds inside the code card */
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] div,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] pre > code,
       html.ag-lbg-enabled [data-ag-lbg-code-card="1"] [data-ag-lbg-code="1"] {
         background: transparent !important;
         background-color: transparent !important;
         background-image: none !important;
-        border: none !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
         box-shadow: none !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] > div:first-child {
+        background-image: linear-gradient(90deg, rgba(255, 42, 133, 0.14), rgba(0, 245, 255, 0.11), rgba(168, 85, 247, 0.10)) !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
+      }
+      html.ag-lbg-enabled [data-ag-lbg-code-card="1"] button:hover {
+        background-color: rgba(255, 255, 255, 0.14) !important;
+        border-radius: 6px !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-code="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(135deg, rgba(12, 18, 34, 0.72) 0%, rgba(24, 14, 40, 0.74) 50%, rgba(10, 24, 38, 0.72) 100%) !important;
-        border: 1px solid rgba(110, 210, 255, 0.22) !important;
+        background-image: linear-gradient(135deg, rgba(14, 20, 36, 0.46) 0%, rgba(28, 14, 44, 0.46) 50%, rgba(10, 26, 40, 0.46) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, rgba(255, 255, 255, 0.16)) !important;
         border-radius: 14px !important;
         box-shadow:
-          0 10px 26px rgba(0, 0, 0, 0.40),
-          inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+          0 10px 26px rgba(0, 0, 0, 0.34),
+          inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-code="1"] code {
         font-size: calc(var(--lbg-chat-font) * 0.86) !important;
         line-height: 1.55 !important;
       }
 
-      /* Diff / "N files changed +X -Y | Review" cards: matching Liquid Glass Miami frosted pill */
+      /* Diff / "N files changed +X -Y | Review" cards: translucent Liquid Glass Miami bar (wipes nested opaque fills!) */
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] {
         background-color: transparent !important;
-        background-image: linear-gradient(125deg, rgba(16, 22, 40, 0.66) 0%, rgba(30, 15, 44, 0.64) 55%, rgba(14, 28, 42, 0.66) 100%) !important;
-        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 26%, rgba(255, 255, 255, 0.14)) !important;
+        background-image:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.01) 50%, transparent 100%),
+          linear-gradient(120deg, rgba(18, 28, 52, 0.44) 0%, rgba(40, 16, 54, 0.42) 52%, rgba(12, 34, 48, 0.44) 100%) !important;
+        border: 1px solid color-mix(in srgb, var(--hm-c2, #00f5ff) 32%, rgba(255, 255, 255, 0.16)) !important;
         border-radius: 13px !important;
         box-shadow:
-          0 6px 20px rgba(0, 0, 0, 0.30),
-          inset 0 1px 0 rgba(255, 255, 255, 0.20) !important;
+          0 8px 22px rgba(0, 0, 0, 0.30),
+          0 0 14px color-mix(in srgb, var(--hm-c2, #00f5ff) 12%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
         transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"]:hover {
-        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 50%, rgba(0, 245, 255, 0.4)) !important;
+        border-color: color-mix(in srgb, var(--hm-c1, #ff2a85) 56%, rgba(0, 245, 255, 0.42)) !important;
         box-shadow:
-          0 8px 24px rgba(0, 0, 0, 0.38),
-          0 0 14px color-mix(in srgb, var(--hm-c1, #ff2a85) 20%, transparent),
-          inset 0 1px 0 rgba(255, 255, 255, 0.26) !important;
+          0 10px 26px rgba(0, 0, 0, 0.38),
+          0 0 18px color-mix(in srgb, var(--hm-c1, #ff2a85) 22%, transparent),
+          inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
       }
-      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] > *,
-      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] > * > * {
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] div,
+      html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] a {
+        background: transparent !important;
         background-color: transparent !important;
         background-image: none !important;
+        box-shadow: none !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button {
-        background: rgba(255, 255, 255, 0.08) !important;
-        border: 1px solid rgba(255, 255, 255, 0.16) !important;
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.12), rgba(255, 42, 133, 0.12)) !important;
+        border: 1px solid rgba(255, 255, 255, 0.18) !important;
         border-radius: 8px !important;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+        transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
       }
       html.ag-lbg-enabled [data-ag-lbg-diff-card="1"] button:hover {
-        background: color-mix(in srgb, var(--hm-c2, #00f5ff) 22%, rgba(255, 255, 255, 0.12)) !important;
-        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 60%, #fff) !important;
+        background: linear-gradient(135deg, rgba(0, 245, 255, 0.24), rgba(255, 42, 133, 0.24)) !important;
+        border-color: color-mix(in srgb, var(--hm-c2, #00f5ff) 65%, #fff) !important;
+        box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent) !important;
       }
 
       html.ag-lbg-enabled [data-ag-lbg-chat-text="1"][data-ag-lbg-heading="1"] {
@@ -3006,42 +3023,67 @@
       .hm-fab-qbtn:active { transform: scale(0.9); }
       .hm-fab-qbtn.on { background: color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, transparent); border-color: var(--hm-c1, #ff2a85); color: #fff; }
 
-      /* Inline Hotline Miami 5h / Weekly Quota Mini-Bar inside Composer next to Model Selector */
+      /* Minimalist Borderless Shimmering Liquid Glass 5h / Weekly Strip tucked seamlessly under Gemini Model */
       #ag-lbg-inline-quota {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
-        margin-left: 8px;
-        padding: 2px 9px;
-        height: 22px;
-        border-radius: 999px;
-        border: 1px solid color-mix(in srgb, var(--hm-c1, #ff2a85) 36%, rgba(255, 255, 255, 0.16));
-        background: linear-gradient(125deg, rgba(16, 14, 30, 0.68), rgba(28, 12, 38, 0.64));
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-        font-family: "Consolas", -apple-system, BlinkMacSystemFont, sans-serif;
-        font-size: 10.5px;
+        gap: 9px;
+        margin-left: 6px;
+        margin-top: 2px;
+        padding: 0 2px;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+        font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.04em;
-        color: #f1f5ff;
         user-select: none;
         cursor: pointer;
         flex-shrink: 0;
-        transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        opacity: 0.88;
+        transition: opacity 0.18s ease, transform 0.16s ease;
       }
       #ag-lbg-inline-quota:hover {
-        border-color: var(--hm-c2, #00f5ff);
-        box-shadow: 0 0 12px color-mix(in srgb, var(--hm-c2, #00f5ff) 28%, transparent);
+        opacity: 1;
+        transform: translateY(-0.5px);
       }
-      #ag-lbg-inline-quota * { text-shadow: none !important; box-sizing: border-box; }
-      .lbg-iq-slot { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-      .lbg-iq-bar {
-        width: 26px; height: 4px; border-radius: 99px;
-        background: rgba(255, 255, 255, 0.14); overflow: hidden; display: inline-block;
+      #ag-lbg-inline-quota * { box-sizing: border-box; }
+      .lbg-iq-slot {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
       }
-      .lbg-iq-fill {
-        height: 100%; border-radius: 99px; transition: width 0.35s ease;
+      .lbg-iq-lbl {
+        font-size: 10px;
+        font-weight: 600;
+        color: rgba(210, 224, 248, 0.56);
+        letter-spacing: 0.05em;
       }
-      .lbg-iq-sep { width: 1px; height: 10px; background: rgba(255, 255, 255, 0.18); }
+      .lbg-iq-val {
+        background-size: 220% auto;
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: agLbgShimmer 5.5s ease-in-out infinite;
+        text-shadow: none !important;
+      }
+      .lbg-iq-val.ok {
+        background-image: linear-gradient(95deg, #a5f3fc 0%, #38bdf8 35%, #c084fc 70%, #a5f3fc 100%);
+      }
+      .lbg-iq-val.mid {
+        background-image: linear-gradient(95deg, #fde68a 0%, #fbbf24 40%, #f472b6 75%, #fde68a 100%);
+      }
+      .lbg-iq-val.low {
+        background-image: linear-gradient(95deg, #fda4af 0%, #ff2a85 45%, #c084fc 80%, #fda4af 100%);
+      }
+      .lbg-iq-dot {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.28);
+      }
 
       /* Integrated Liquid Glass Miami skin over Effort Slider (only when enabled) */
       html.ag-lbg-enabled .ces-section {
@@ -3597,31 +3639,38 @@
       }
     }
 
-    // Style code blocks AND their outer card container (header with language + copy buttons + pre)
+    // Style code blocks AND their outer card container (walks up past inner wrappers so full card + header get Liquid Glass!)
     const codeBlocks = chatRoot.querySelectorAll('pre');
     for (const pre of codeBlocks) {
       if (!(pre instanceof HTMLElement)) continue;
       if (pre.closest('#ag-liquid-bg-studio, aside, nav')) continue;
+      const pr = pre.getBoundingClientRect();
+      if (pr.width < 120 || pr.left < 180) continue;
       if (!pre.hasAttribute('data-ag-lbg-code')) {
-        const rect = pre.getBoundingClientRect();
-        if (rect.width < 140 || rect.left < 200) continue;
         pre.setAttribute('data-ag-lbg-code', '1');
       }
       if (!pre.closest('[data-ag-lbg-code-card="1"]')) {
+        let bestCard = null;
         let cur = pre.parentElement;
-        for (let d = 0; d < 4 && cur && cur !== chatRoot; d++) {
-          if (cur instanceof HTMLElement && cur.children.length <= 4) {
+        for (let d = 0; d < 6 && cur && cur !== chatRoot && cur !== document.body; d++) {
+          if (cur instanceof HTMLElement) {
             const cr = cur.getBoundingClientRect();
-            const pr = pre.getBoundingClientRect();
-            if (cr.width >= pr.width && cr.width <= pr.width + 60 && cr.height >= pr.height && cr.height <= pr.height + 76) {
+            const isTightWidth = cr.width >= pr.width - 2 && cr.width <= pr.width + 80;
+            const isTightHeight = cr.height >= pr.height && cr.height <= pr.height + 92;
+            if (isTightWidth && isTightHeight && cur.querySelectorAll('pre').length === 1) {
               const cs = window.getComputedStyle(cur);
-              if (parseFloat(cs.borderTopLeftRadius || '0') >= 6 || parseFloat(cs.borderTopWidth || '0') >= 1) {
-                cur.setAttribute('data-ag-lbg-code-card', '1');
-                break;
+              const rad = parseFloat(cs.borderTopLeftRadius || '0');
+              const bw = parseFloat(cs.borderTopWidth || '0');
+              const bg = parseRgba(cs.backgroundColor);
+              if (rad >= 6 || bw >= 1 || (bg && bg.a >= 0.45)) {
+                bestCard = cur;
               }
             }
           }
           cur = cur.parentElement;
+        }
+        if (bestCard) {
+          bestCard.setAttribute('data-ag-lbg-code-card', '1');
         }
       }
     }
@@ -3633,22 +3682,26 @@
     for (const el of chatBars) {
       if (!(el instanceof HTMLElement)) continue;
       if (el.closest('#ag-liquid-bg-studio, #ag-liquid-bg-fab, aside, nav, header, [role="menu"], [role="dialog"], [data-ag-lbg-popover], [data-ag-lbg-item], pre, [data-ag-lbg-code-card], .ag-lbg-composer-card')) continue;
-      if (el.children.length > 6) continue;
+      if (el.children.length > 8) continue;
       const rect = el.getBoundingClientRect();
-      if (rect.left < 200 || rect.width < 140 || rect.height < 18 || rect.height > 72) continue;
+      if (rect.left < 180 || rect.width < 120 || rect.height < 18 || rect.height > 84) continue;
       const txt = (el.textContent || '').trim();
-      if (!txt || txt.length > 120) continue;
+      if (!txt || txt.length > 140) continue;
 
       if (/\d+\s+files?\s+changed/i.test(txt)) {
-        // Walk up to the outer bordered pill that wraps BOTH "N files changed" and the "Review" button
+        // Walk up to the outermost bordered card wrapping BOTH "N files changed +X -Y" and the "Review" button
         let card = el;
         let cur = el;
-        for (let d = 0; d < 4 && cur && cur !== chatRoot; d++) {
+        for (let d = 0; d < 6 && cur && cur !== chatRoot && cur !== document.body; d++) {
           if (cur instanceof HTMLElement) {
             const cr = cur.getBoundingClientRect();
-            if (cr.height >= 28 && cr.height <= 74 && cr.width >= 260 && cr.left >= 200 && cur.children.length <= 5) {
+            const ct = (cur.textContent || '').trim();
+            if (cr.height >= 28 && cr.height <= 88 && cr.width >= 240 && cr.left >= 180 && ct.length <= 160 && /\d+\s+files?\s+changed/i.test(ct)) {
               const cs = window.getComputedStyle(cur);
-              if (parseFloat(cs.borderTopLeftRadius || '0') >= 8) {
+              const rad = parseFloat(cs.borderTopLeftRadius || '0');
+              const bw = parseFloat(cs.borderTopWidth || '0');
+              const bg = parseRgba(cs.backgroundColor);
+              if (rad >= 6 || bw >= 1 || (bg && bg.a >= 0.4)) {
                 card = cur;
               }
             }
@@ -4042,7 +4095,7 @@
     if (!badge) {
       badge = document.createElement('span');
       badge.id = 'ag-lbg-inline-quota';
-      badge.title = 'Hotline 5h & Weekly Limits (Click to refresh / Open HUD settings)';
+      badge.title = '5h & Weekly Quotas (click to refresh)';
       badge.addEventListener('click', (e) => {
         e.stopPropagation();
         playKeySound('ui');
@@ -4057,31 +4110,33 @@
     const q = usageData && usageData.quotas;
     let pct5h = null;
     let pctWk = null;
-    let lbl5h = '5H --';
-    let lblWk = 'WK --';
+    let val5h = '--%';
+    let valWk = '--%';
 
     if (q) {
       if (q.hasOfficial5h && q.remaining5hPct != null) {
         pct5h = Math.round(q.remaining5hPct);
-        lbl5h = `5H ${pct5h}%`;
+        val5h = `${pct5h}%`;
+      } else if (q.hasOfficial5h && q.official5hPct != null) {
+        pct5h = Math.round(100 - q.official5hPct);
+        val5h = `${pct5h}%`;
       } else if (q.cycle5h && q.cycle5h.tokens > 0) {
-        lbl5h = `5H ${fmtTokensShort(q.cycle5h.tokens)}`;
+        val5h = fmtTokensShort(q.cycle5h.tokens);
       }
 
       if (q.hasOfficialWeekly && q.remainingWeeklyPct != null) {
         pctWk = Math.round(q.remainingWeeklyPct);
-        lblWk = `WK ${pctWk}%`;
-      } else if (q.localWeeklyTokenPct != null) {
+        valWk = `${pctWk}%`;
+      } else if (q.hasOfficialWeekly && q.officialWeeklyPct != null) {
+        pctWk = Math.round(100 - q.officialWeeklyPct);
+        valWk = `${pctWk}%`;
+      } else if (q.localWeeklyTokenPct != null && q.cycleWeekly && q.cycleWeekly.tokens > 0) {
         pctWk = Math.max(0, Math.min(100, Math.round(100 - q.localWeeklyTokenPct)));
-        lblWk = `WK ${pctWk}%`;
+        valWk = `${pctWk}%`;
       }
     }
 
-    const colFor = (p) => (p == null ? '#94a3b8' : (p <= 20 ? '#ff2a85' : p <= 45 ? '#ffe600' : '#00f5ff'));
-    const c5 = colFor(pct5h);
-    const cw = colFor(pctWk);
-    const w5 = pct5h != null ? Math.max(4, Math.min(100, pct5h)) : 0;
-    const ww = pctWk != null ? Math.max(4, Math.min(100, pctWk)) : 0;
+    const clsFor = (p) => (p == null ? 'ok' : (p <= 20 ? 'low' : p <= 45 ? 'mid' : 'ok'));
     const tipParts = [];
     if (q && q.desc5h) tipParts.push(q.desc5h);
     if (q && q.descWeekly) tipParts.push(q.descWeekly);
@@ -4089,13 +4144,13 @@
 
     badge.innerHTML = `
       <span class="lbg-iq-slot">
-        <span style="color:${c5};">${lbl5h}</span>
-        ${pct5h != null ? `<span class="lbg-iq-bar"><span class="lbg-iq-fill" style="width:${w5}%;background:linear-gradient(90deg,#ff2a85,${c5});"></span></span>` : ''}
+        <span class="lbg-iq-lbl">5h</span>
+        <span class="lbg-iq-val ${clsFor(pct5h)}">${val5h}</span>
       </span>
-      <span class="lbg-iq-sep"></span>
+      <span class="lbg-iq-dot"></span>
       <span class="lbg-iq-slot">
-        <span style="color:${cw};">${lblWk}</span>
-        ${pctWk != null ? `<span class="lbg-iq-bar"><span class="lbg-iq-fill" style="width:${ww}%;background:linear-gradient(90deg,#a855f7,${cw});"></span></span>` : ''}
+        <span class="lbg-iq-lbl">wk</span>
+        <span class="lbg-iq-val ${clsFor(pctWk)}">${valWk}</span>
       </span>
     `;
   }
