@@ -11,6 +11,7 @@ try {
         importMediaBytes: (payload) => __lbgElectron.ipcRenderer.invoke('liquid-bg:import-media-bytes', payload),
         deleteMedia: (filename) => __lbgElectron.ipcRenderer.invoke('liquid-bg:delete-media', filename),
         getUsage: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:get-usage'),
+        getLiveThoughts: (opts) => __lbgElectron.ipcRenderer.invoke('liquid-bg:get-live-thoughts', opts),
         loadEffortSlider: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:load-effort-slider'),
         checkEffortUpdate: () => __lbgElectron.ipcRenderer.invoke('liquid-bg:check-effort-update'),
         applyEffortUpdate: (opts) => __lbgElectron.ipcRenderer.invoke('liquid-bg:apply-effort-update', opts),

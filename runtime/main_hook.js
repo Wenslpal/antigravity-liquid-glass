@@ -107,13 +107,21 @@
       effortMotion: 'full',
       effortTicks: 'highlight',
       effortAutoUpdate: true,
-      aiFeedEnabled: true,
+      inlineThoughtsEnabled: true,
+      inlineThoughtsRu: true,
       miniPlayerEnabled: true,
+      miniPlayerPinned: false,
+      ostShuffle: false,
+      ostMuffled: false,
       audioReactive: true,
       chaosMode: true,
       mascotWhispers: true,
       showAccountName: true,
       bubbleStyle: 'miami',
+      fabCompact: false,
+      studioTab: 'backdrop',
+      studioOpen: false,
+      studioPos: null,
       autoProjectProfile: false,
       projectRules: {
         1: 'hotline,liquid,miami,game',
@@ -123,7 +131,6 @@
       },
       fabPos: null,
       playerPos: null,
-      aiFeedPos: null,
       updatedAt: 0,
     };
 
@@ -663,6 +670,259 @@
       return cachedUsagePayload;
     }
 
+    // --- Live In-Chat Thoughts Reader + Cached RU Translator ---
+    const BRAIN_DIR = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
+    const ruTransCache = new Map();
+    const thoughtParseCache = new Map();
+
+    function isMostlyRussian(text) {
+      const s = String(text || '');
+      const cyr = (s.match(/[А-Яа-яЁё]/g) || []).length;
+      const lat = (s.match(/[A-Za-z]/g) || []).length;
+      return cyr > 12 && cyr >= lat * 0.8;
+    }
+
+    function httpsGetJsonSimple(hostname, reqPath, timeoutMs = 3200) {
+      return new Promise((resolve) => {
+        const req = https.request({
+          hostname,
+          port: 443,
+          path: reqPath,
+          method: 'GET',
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' },
+          timeout: timeoutMs,
+        }, (res) => {
+          if (res.statusCode !== 200) {
+            res.resume();
+            resolve(null);
+            return;
+          }
+          const bufs = [];
+          res.on('data', (c) => bufs.push(c));
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(Buffer.concat(bufs).toString('utf8')));
+            } catch {
+              resolve(null);
+            }
+          });
+        });
+        req.on('timeout', () => { try { req.destroy(); } catch {} resolve(null); });
+        req.on('error', () => resolve(null));
+        req.end();
+      });
+    }
+
+    async function translateChunkToRu(chunk) {
+      const clean = String(chunk || '').trim();
+      if (!clean || isMostlyRussian(clean)) return clean;
+      const key = crypto.createHash('sha256').update(clean).digest('hex');
+      if (ruTransCache.has(key)) return ruTransCache.get(key);
+
+      let out = '';
+      // Primary: MyMemory (reliable on VPN/residential IPs, no Google captcha)
+      const mm = await httpsGetJsonSimple(
+        'api.mymemory.translated.net',
+        `/get?q=${encodeURIComponent(clean)}&langpair=en|ru`,
+        3400
+      );
+      if (mm && mm.responseStatus === 200 && mm.responseData && typeof mm.responseData.translatedText === 'string') {
+        const cand = mm.responseData.translatedText.trim();
+        if (cand && !/MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(cand)) {
+          out = cand;
+        }
+      }
+
+      // Fallback: Google Translate public endpoint
+      if (!out) {
+        const gt = await httpsGetJsonSimple(
+          'translate.googleapis.com',
+          `/translate_a/single?client=gtx&sl=auto&tl=ru&dt=t&q=${encodeURIComponent(clean)}`,
+          3000
+        );
+        if (Array.isArray(gt) && Array.isArray(gt[0])) {
+          let joined = '';
+          for (const seg of gt[0]) {
+            if (Array.isArray(seg) && typeof seg[0] === 'string') joined += seg[0];
+          }
+          if (joined.trim()) out = joined.trim();
+        }
+      }
+
+      const finalTxt = out || clean;
+      if (out) {
+        if (ruTransCache.size > 420) {
+          const firstKey = ruTransCache.keys().next().value;
+          if (firstKey) ruTransCache.delete(firstKey);
+        }
+        ruTransCache.set(key, finalTxt);
+      }
+      return finalTxt;
+    }
+
+    function splitForTranslate(raw, maxLen = 440) {
+      const paras = String(raw || '').split(/\n+/);
+      const chunks = [];
+      let cur = '';
+      const pushPiece = (piece) => {
+        if (!piece) return;
+        if (cur && cur.length + piece.length + 1 > maxLen) {
+          chunks.push(cur);
+          cur = '';
+        }
+        if (piece.length <= maxLen) {
+          cur = cur ? `${cur}\n${piece}` : piece;
+          return;
+        }
+        // Split long paragraph on sentence boundaries
+        const sents = piece.split(/(?<=[.!?])\s+/);
+        for (const s of sents) {
+          if (cur && cur.length + s.length + 1 > maxLen) {
+            chunks.push(cur);
+            cur = '';
+          }
+          if (s.length <= maxLen) {
+            cur = cur ? `${cur} ${s}` : s;
+          } else {
+            for (let i = 0; i < s.length; i += maxLen) {
+              chunks.push(s.slice(i, i + maxLen));
+            }
+          }
+        }
+      };
+      for (const p of paras) pushPiece(p.trim());
+      if (cur) chunks.push(cur);
+      return chunks;
+    }
+
+    async function translateLongTextToRu(text) {
+      const raw = String(text || '').trim();
+      if (!raw || isMostlyRussian(raw)) return raw;
+      const fullKey = crypto.createHash('sha256').update(raw).digest('hex');
+      if (ruTransCache.has(fullKey)) return ruTransCache.get(fullKey);
+
+      const chunks = splitForTranslate(raw, 440).slice(0, 9);
+      const translated = [];
+      for (let i = 0; i < chunks.length; i += 3) {
+        const batch = chunks.slice(i, i + 3);
+        const res = await Promise.all(batch.map((ch) => translateChunkToRu(ch)));
+        translated.push(...res);
+      }
+      const joined = translated.join('\n').trim() || raw;
+      if (joined !== raw) {
+        if (ruTransCache.size > 420) {
+          const firstKey = ruTransCache.keys().next().value;
+          if (firstKey) ruTransCache.delete(firstKey);
+        }
+        ruTransCache.set(fullKey, joined);
+      }
+      return joined;
+    }
+
+    function resolveTranscriptPath(convId) {
+      const safeId = String(convId || '').trim();
+      if (safeId && /^[a-zA-Z0-9_-]{8,80}$/.test(safeId)) {
+        const direct = path.join(BRAIN_DIR, safeId, '.system_generated', 'logs', 'transcript.jsonl');
+        if (fs.existsSync(direct)) return { convId: safeId, filePath: direct };
+      }
+      try {
+        if (!fs.existsSync(BRAIN_DIR)) return null;
+        let best = null;
+        for (const entry of fs.readdirSync(BRAIN_DIR)) {
+          const cand = path.join(BRAIN_DIR, entry, '.system_generated', 'logs', 'transcript.jsonl');
+          try {
+            const st = fs.statSync(cand);
+            if (!best || st.mtimeMs > best.mtimeMs) {
+              best = { convId: entry, filePath: cand, mtimeMs: st.mtimeMs };
+            }
+          } catch {}
+        }
+        return best;
+      } catch {
+        return null;
+      }
+    }
+
+    async function getLiveThoughts(opts = {}) {
+      try {
+        const wantRu = opts && opts.translateRu !== false;
+        const resolved = resolveTranscriptPath(opts && opts.convId);
+        if (!resolved || !resolved.filePath) return { ok: false, thoughts: [] };
+
+        const st = fs.statSync(resolved.filePath);
+        const cacheKey = `${resolved.convId}:${wantRu ? 'ru' : 'en'}`;
+        const prev = thoughtParseCache.get(cacheKey);
+        if (prev && prev.size === st.size && prev.mtimeMs === st.mtimeMs) {
+          return prev.payload;
+        }
+
+        const readLen = Math.min(st.size, 220 * 1024);
+        const fd = fs.openSync(resolved.filePath, 'r');
+        const buf = Buffer.alloc(readLen);
+        fs.readSync(fd, buf, 0, readLen, Math.max(0, st.size - readLen));
+        fs.closeSync(fd);
+
+        const lines = buf.toString('utf8').split(/\r?\n/);
+        const entries = [];
+        for (let i = 0; i < lines.length; i++) {
+          const ln = lines[i].trim();
+          if (!ln || ln[0] !== '{') continue;
+          try {
+            entries.push(JSON.parse(ln));
+          } catch {}
+        }
+
+        let lastUserIdx = -1;
+        let turnKey = '0';
+        for (let i = entries.length - 1; i >= 0; i--) {
+          if (entries[i] && entries[i].type === 'USER_INPUT') {
+            lastUserIdx = i;
+            turnKey = String(entries[i].step_index || entries[i].created_at || i);
+            break;
+          }
+        }
+
+        const rawThoughts = [];
+        const startIdx = lastUserIdx >= 0 ? lastUserIdx + 1 : Math.max(0, entries.length - 25);
+        for (let i = startIdx; i < entries.length; i++) {
+          const e = entries[i];
+          if (!e || e.type !== 'PLANNER_RESPONSE') continue;
+          const txt = typeof e.thinking === 'string' ? e.thinking.trim() : '';
+          if (!txt) continue;
+          rawThoughts.push({
+            stepIndex: Number(e.step_index || i),
+            createdAt: String(e.created_at || ''),
+            original: txt.length > 4200 ? txt.slice(0, 4200) + '...' : txt,
+          });
+        }
+
+        const recent = rawThoughts.slice(-6);
+        const thoughts = [];
+        for (const item of recent) {
+          const ru = wantRu ? await translateLongTextToRu(item.original) : item.original;
+          thoughts.push({
+            stepIndex: item.stepIndex,
+            createdAt: item.createdAt,
+            original: item.original,
+            ru,
+          });
+        }
+
+        const payload = {
+          ok: true,
+          convId: resolved.convId,
+          turnKey,
+          count: rawThoughts.length,
+          thoughts,
+          updatedAt: Math.round(st.mtimeMs),
+        };
+        thoughtParseCache.set(cacheKey, { size: st.size, mtimeMs: st.mtimeMs, payload });
+        return payload;
+      } catch (err) {
+        return { ok: false, error: String(err && err.message ? err.message : err), thoughts: [] };
+      }
+    }
+
     // --- Integrated Reasoning Effort Slider Loader & Upstream Auto-Updater ---
     let lastEffortUpdateStatus = null;
 
@@ -1187,6 +1447,7 @@
       });
 
       ipcMain.handle('liquid-bg:get-usage', () => collectUsageTelemetry());
+      ipcMain.handle('liquid-bg:get-live-thoughts', (_ev, opts) => getLiveThoughts(opts));
       ipcMain.handle('liquid-bg:load-effort-slider', () => loadEffortSliderCode());
       ipcMain.handle('liquid-bg:check-effort-update', () => checkEffortSliderUpdate());
       ipcMain.handle('liquid-bg:apply-effort-update', (_ev, opts) => applyEffortSliderUpdate(opts));
