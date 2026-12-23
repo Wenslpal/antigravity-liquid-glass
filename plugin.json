@@ -1,8 +1,8 @@
 {
   "name": "liquid-bg",
   "displayName": "Liquid Glass Miami",
-  "description": "Liquid Glass backdrop, sculpted Hotline Miami 3D typography, audio-reactive FX, Spotify-style OST player, integrated Reasoning Effort Slider, live AI Mission Feed, Usage HUD, and 1-click GitHub auto-updater for Antigravity.",
-  "version": "3.2.2",
+  "description": "144Hz Liquid Glass backdrop with WebGL2 caustics, OffscreenCanvas fluid worker, Hotline Miami 3D typography, Dual-Deck OST crossfade, Dynamic Island mission telemetry, Velocity input rim, Slot Wipe preview, and 1-click Account Vault for Antigravity.",
+  "version": "3.8.0",
   "author": {
     "name": "Wenslpal",
     "url": "https://github.com/Wenslpal"

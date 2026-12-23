@@ -54,6 +54,9 @@ def reload_page_cdp(ws_url: str) -> bool:
             if not chunk:
                 return False
             resp += chunk
+        status_line = resp.split(b"\r\n", 1)[0].decode("ascii", errors="ignore")
+        if " 101 " not in status_line:
+            return False
 
         payload = json.dumps({"id": 1, "method": "Page.reload", "params": {"ignoreCache": True}}).encode("utf-8")
         mask = os.urandom(4)

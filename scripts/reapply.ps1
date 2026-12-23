@@ -5,6 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptDir '_common.ps1')
 $patcher = Join-Path $scriptDir 'patch_asar.py'
 $logFile = Join-Path (Split-Path -Parent $scriptDir) 'data\reapply.log'
 
@@ -36,46 +37,31 @@ try {
         Start-Sleep -Milliseconds 1100
     }
 
-    $exe = $null
-    $launchArgs = ''
-    try {
-        $procs = Get-CimInstance Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction SilentlyContinue
-        foreach ($p in $procs) {
-            if (-not $p.ExecutablePath -or -not (Test-Path $p.ExecutablePath)) { continue }
-            $cl = [string]$p.CommandLine
-            if ($cl -match '--type=' -or $cl -match '--import=') { continue }
-            $exe = $p.ExecutablePath
-            if ($cl -match '^"[^"]+"\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
-            elseif ($cl -match '^\S+\s*(.*)$') { $launchArgs = $Matches[1].Trim() }
-            $launchArgs = ($launchArgs -replace '(?:^|\s)--remote-debugging-port=\S+', '').Trim()
-            break
-        }
-    } catch {}
-    if (-not $exe) {
-        foreach ($cand in @(
-            (Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'),
-            (Join-Path $env:LOCALAPPDATA 'Programs\Antigravity\Antigravity.exe')
-        )) {
-            if (Test-Path $cand) { $exe = $cand; break }
-        }
-    }
-    $asar = if ($exe) { Join-Path (Split-Path -Parent $exe) 'resources\app.asar' } else { Join-Path $env:LOCALAPPDATA 'Programs\antigravity\resources\app.asar' }
+    $launchInfo = Find-AntigravityLaunch
+    $exe = $launchInfo.Exe
+    $installDir = $launchInfo.InstallDir
+    $asar = Join-Path $installDir 'resources\app.asar'
     $bak = "$asar.liquid-bg-bak"
 
-    Write-Log "[LiquidGlassMiami] Stopping Antigravity stack to unlock $asar..."
+    Write-Log "[LiquidGlassMiami] Stopping Antigravity stack under $installDir to unlock $asar..."
     $stopped = $false
     $patched = $false
     try {
-        Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        $initialTargets = Get-AntigravityStackProcesses $installDir
+        foreach ($p in $initialTargets) {
+            Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction SilentlyContinue
+        }
         $stopped = $true
 
         # Wait until processes exit AND app.asar exclusive lock is genuinely released (up to 12s)
         $unlocked = $false
         $deadline = (Get-Date).AddSeconds(12)
         while ((Get-Date) -lt $deadline) {
-            $alive = @(Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue)
+            $alive = Get-AntigravityStackProcesses $installDir
             if ($alive.Count -gt 0) {
-                $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+                foreach ($p in $alive) {
+                    Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction SilentlyContinue
+                }
                 Start-Sleep -Milliseconds 200
                 continue
             }
@@ -97,7 +83,7 @@ try {
         try {
             for ($attempt = 1; $attempt -le 3; $attempt++) {
                 Write-Log "[LiquidGlassMiami] Patch attempt $attempt/3..."
-                $pyOut = & python $patcher apply 2>&1
+                $pyOut = & python $patcher apply --asar $asar 2>&1
                 $code = $LASTEXITCODE
                 if ($pyOut) { Write-Log (($pyOut | Out-String).Trim()) }
                 if ($code -eq 0) {
@@ -121,12 +107,8 @@ try {
         }
     } finally {
         if ($stopped -and $exe -and (Test-Path $exe)) {
-            Write-Log '[LiquidGlassMiami] Relaunching Antigravity...'
-            if ($launchArgs) {
-                Start-Process -FilePath $exe -ArgumentList $launchArgs
-            } else {
-                Start-Process -FilePath $exe
-            }
+            Write-Log '[LiquidGlassMiami] Relaunching Antigravity (detached, no inherited console)...'
+            Start-AntigravityClean $launchInfo { param($m) Write-Log "[LiquidGlassMiami] $m" }
         }
     }
     if (-not $patched) { exit 1 }

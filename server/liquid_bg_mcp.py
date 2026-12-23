@@ -58,9 +58,20 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "chatFontSize": 16,
     "textStyle": "hotline",
     "hotlineSway": True,
+    "hotlineUnderline": True,
+    "hmTextJitter": True,
+    "heroHudLine": True,
+    "analogOptics": True,
     "sidebarGlow": True,
+    "minimalSidebar": True,
+    "compactMetaRows": True,
+    "sidebarTagsEnabled": False,
+    "sidebarRadarEnabled": False,
     "typingFx": True,
     "composerAlwaysGlow": True,
+    "velocityRim": True,
+    "codeGlassGlint": True,
+    "webglCaustics": True,
     "trailMode": "fluid",
     "trailIntensity": 0.52,
     "trailSize": 95,
@@ -77,8 +88,23 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hmReticle": False,
     "hmShake": True,
     "hmScanlines": False,
+    "hmScorePopups": True,
+    "hmPalmParallax": False,
+    "hmRankGrade": True,
+    "hawaiiEdges": False,
+    "miamiCycle": False,
+    "beatPulseEnabled": True,
     "ostVolume": 0.25,
     "ostLastTrack": "",
+    "ostLastTime": 0,
+    "ostWasPlaying": False,
+    "ostAutoMuffleOnBlur": True,
+    "ostRepeatOne": False,
+    "ostFavorites": [],
+    "ostFavOnly": False,
+    "ostCrossfade": True,
+    "ostAutoBindTrack": True,
+    "ostMaskTracks": {},
     "focusMode": False,
     "usageHud": False,
     "inlineQuotaBar": True,
@@ -90,14 +116,51 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "effortMotion": "full",
     "effortTicks": "highlight",
     "effortAutoUpdate": True,
-    "aiFeedEnabled": True,
+    "inlineThoughtsEnabled": True,
+    "inlineThoughtsRu": True,
+    "thoughtsRainbow": True,
     "miniPlayerEnabled": True,
+    "miniPlayerPinned": False,
+    "ostShuffle": False,
+    "ostMuffled": False,
     "audioReactive": True,
     "chaosMode": True,
     "mascotWhispers": True,
+    "mascotPersonality": True,
+    "afkDriftEnabled": True,
+    "answeringMachineEnabled": True,
+    "smartTextDodge": True,
+    "dynamicIsland": True,
+    "islandTelemetry": True,
+    "islandPos": None,
     "showAccountName": True,
+    "showClaudeQuotasInMenu": False,
+    "maskAccountEmails": False,
+    "accountMenuSort": "recent",
+    "islandMasksCollapsed": True,
+    "islandLastTab": "acc",
+    "notifyAgentDone": True,
+    "notifyAgentDesktopToast": False,
+    "notifyAgentUnmuffle": True,
+    "pomoAutoFocus": True,
+    "autoReloadOnTrigger": True,
     "bubbleStyle": "miami",
+    "fabCompact": False,
+    "studioTab": "backdrop",
+    "studioOpen": False,
+    "studioPos": None,
     "autoProjectProfile": False,
+    "activeSlot": 0,
+    "profiles": {},
+    "focusSnapshot": None,
+    "projectRules": {
+        "1": "hotline,liquid,miami,game",
+        "2": "work,prod,review,audit,ida,reverse",
+        "3": "cyber,biker,net,bot",
+        "4": "noir,vhs,night",
+    },
+    "fabPos": None,
+    "playerPos": None,
     "updatedAt": 0,
 }
 
@@ -135,12 +198,17 @@ def _read_config() -> dict[str, Any]:
 def _write_config(patch: dict[str, Any]) -> dict[str, Any]:
     _ensure_dirs()
     cur = _read_config()
-    nxt = {**cur, **patch, "updatedAt": int(time.time() * 1000)}
-    mf = str(nxt.get("mediaFile") or "")
+    safe_patch = patch if isinstance(patch, dict) else {}
+    nxt = {**cur, **safe_patch, "updatedAt": int(time.time() * 1000)}
+    raw_mf = nxt.get("mediaFile")
+    mf = raw_mf.strip() if isinstance(raw_mf, str) else ""
     if mf:
         nxt["mediaFile"] = Path(mf).name
         nxt["mediaType"] = _detect_media_type(nxt["mediaFile"])
+        if nxt["mediaType"] == "none":
+            nxt["mediaFile"] = ""
     else:
+        nxt["mediaFile"] = ""
         nxt["mediaType"] = "none"
     tmp = CONFIG_PATH.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(nxt, indent=2), encoding="utf-8")
@@ -235,7 +303,7 @@ def set_background(
         patch["enabled"] = bool(enabled)
     if mode in ("liquid", "media", "hybrid"):
         patch["mode"] = mode
-    if preset in ("aurora-glass", "hotline-neon", "obsidian-prism", "ocean-silk", "sunset-vapor", "emerald-mist"):
+    if preset in ("aurora-glass", "hotline-neon", "hawaii-85", "obsidian-prism", "ocean-silk", "sunset-vapor", "emerald-mist"):
         patch["preset"] = preset
     if glass_blur is not None:
         patch["glassBlur"] = max(0.0, min(48.0, float(glass_blur)))
@@ -286,7 +354,7 @@ def app_pick_media() -> dict[str, Any]:
         "Add-Type -AssemblyName System.Windows.Forms; "
         "$d = New-Object System.Windows.Forms.OpenFileDialog; "
         "$d.Title = 'Select Background Photo, GIF, or Video'; "
-        "$d.Filter = 'Media (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.mp4;*.webm;*.mov)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.mp4;*.webm;*.mov|All (*.*)|*.*'; "
+        "$d.Filter = 'Media (*.png;*.jpg;*.jpeg;*.webp;*.avif;*.gif;*.mp4;*.webm;*.mov;*.m4v)|*.png;*.jpg;*.jpeg;*.webp;*.avif;*.gif;*.mp4;*.webm;*.mov;*.m4v|All (*.*)|*.*'; "
         "if ($d.ShowDialog() -eq 'OK') { Write-Output $d.FileName }"
     )
     proc = subprocess.run(

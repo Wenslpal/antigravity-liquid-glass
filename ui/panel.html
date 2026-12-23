@@ -101,6 +101,16 @@
   </div>
 
   <div class="card">
+    <div class="card-title">Typography &amp; Hotline 3D FX</div>
+    <div class="seg" id="textStyleSeg">
+      <button class="btn" data-textstyle="hotline">Miami 3D</button>
+      <button class="btn" data-textstyle="liquid">Liquid Glass</button>
+      <button class="btn" data-textstyle="clean">Crisp Clean</button>
+    </div>
+    <div class="presets" id="fxToggles"></div>
+  </div>
+
+  <div class="card">
     <div class="card-title">Wallpaper Media (Photo / GIF / MP4 / WebM)</div>
     <div class="dropzone" id="dropzone">
       <div style="font-weight:600;">Click to pick file or Drop Photo / GIF / Video here</div>
@@ -129,16 +139,26 @@
     ['emerald-mist', 'Emerald Mist'],
   ];
 
+  const FX_TOGGLES = [
+    ['hotlineSway', 'Hotline 3D Float', true],
+    ['hmTextJitter', 'HM Text Jitter', true],
+    ['hotlineUnderline', 'Neon Underline', true],
+    ['heroHudLine', 'Hero Status Line', true],
+    ['typingFx', 'Typing Sparks', true],
+    ['smartTextDodge', 'Smart Text Dodge', true],
+    ['analogOptics', 'Analog Optics', true],
+  ];
+
   const SLIDERS = [
-    ['glassBlur', 'Glass Blur', 0, 42, 1, 'px'],
-    ['surfaceOpacity', 'Panel Opacity', 0.15, 0.92, 0.02, ''],
-    ['chatFontSize', 'Chat Font Size', 14, 26, 1, 'px'],
-    ['mediaBlur', 'Media Blur', 0, 45, 1, 'px'],
-    ['mediaOpacity', 'Media Opacity', 0.1, 1.0, 0.02, ''],
-    ['iridescence', 'Liquid Glow', 0, 1.0, 0.02, ''],
-    ['scrimOpacity', 'Contrast Dim', 0, 0.8, 0.02, ''],
-    ['animSpeed', 'Flow Speed', 0.2, 3.0, 0.1, 'x'],
-    ['mediaBrightness', 'Brightness', 0.3, 1.4, 0.05, ''],
+    ['glassBlur', 'Glass Blur', 0, 42, 1, 'px', 16],
+    ['surfaceOpacity', 'Panel Opacity', 0.15, 0.92, 0.02, '', 0.58],
+    ['chatFontSize', 'Chat Font Size', 14, 26, 1, 'px', 16],
+    ['mediaBlur', 'Media Blur', 0, 45, 1, 'px', 18],
+    ['mediaOpacity', 'Media Opacity', 0.1, 1.0, 0.02, '', 0.72],
+    ['iridescence', 'Liquid Glow', 0, 1.0, 0.02, '', 0.55],
+    ['scrimOpacity', 'Contrast Dim', 0, 0.8, 0.02, '', 0.28],
+    ['animSpeed', 'Flow Speed', 0.2, 3.0, 0.1, 'x', 1.0],
+    ['mediaBrightness', 'Brightness', 0.3, 1.4, 0.05, '', 0.85],
   ];
 
   let nextId = 1;
@@ -248,6 +268,25 @@
       b.classList.toggle('active', b.getAttribute('data-mode') === cfg.mode);
     });
 
+    const curTextStyle = cfg.textStyle || 'hotline';
+    document.querySelectorAll('#textStyleSeg [data-textstyle]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-textstyle') === curTextStyle);
+    });
+
+    const fxWrap = document.getElementById('fxToggles');
+    fxWrap.innerHTML = FX_TOGGLES.map(([key, label, defOn]) => {
+      const isOn = defOn ? cfg[key] !== false : cfg[key] === true;
+      return `<button class="btn ${isOn ? 'active' : ''}" data-fx="${key}" data-def="${defOn ? '1' : '0'}">${label}</button>`;
+    }).join('');
+    fxWrap.querySelectorAll('[data-fx]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const k = b.getAttribute('data-fx');
+        const defOn = b.getAttribute('data-def') === '1';
+        const curOn = defOn ? cfg[k] !== false : cfg[k] === true;
+        savePatch({ [k]: !curOn, enabled: true }, true);
+      });
+    });
+
     const presetWrap = document.getElementById('presetList');
     presetWrap.innerHTML = PRESETS.map(([id, label]) => `
       <button class="btn ${cfg.preset === id ? 'active' : ''}" data-preset="${id}">${label}</button>
@@ -288,12 +327,15 @@
     }
 
     const slidersWrap = document.getElementById('sliders');
-    slidersWrap.innerHTML = SLIDERS.map(([key, label, min, max, step, suf]) => `
+    slidersWrap.innerHTML = SLIDERS.map(([key, label, min, max, step, suf, defVal]) => {
+      const val = cfg[key] ?? defVal;
+      return `
       <div class="slider">
-        <label><span>${label}</span><span data-v="${key}">${cfg[key]}${suf}</span></label>
-        <input type="range" data-k="${key}" data-suf="${suf}" min="${min}" max="${max}" step="${step}" value="${cfg[key]}" />
+        <label><span>${label}</span><span data-v="${key}">${val}${suf}</span></label>
+        <input type="range" data-k="${key}" data-suf="${suf}" min="${min}" max="${max}" step="${step}" value="${val}" />
       </div>
-    `).join('');
+    `;
+    }).join('');
     slidersWrap.querySelectorAll('input[type="range"]').forEach((inp) => {
       inp.addEventListener('pointerdown', () => { isDragging = true; });
       const endDrag = () => { isDragging = false; };
@@ -318,6 +360,10 @@
 
   document.querySelectorAll('#modeSeg [data-mode]').forEach((b) => {
     b.addEventListener('click', () => savePatch({ mode: b.getAttribute('data-mode'), enabled: true }, true));
+  });
+
+  document.querySelectorAll('#textStyleSeg [data-textstyle]').forEach((b) => {
+    b.addEventListener('click', () => savePatch({ textStyle: b.getAttribute('data-textstyle'), enabled: true }, true));
   });
 
   const dz = document.getElementById('dropzone');
@@ -360,7 +406,7 @@
   async function init() {
     try {
       const initRes = await rpcRequest('ui/initialize', {
-        appInfo: { name: 'Liquid Glass BG', version: '1.0.0' },
+        appInfo: { name: 'Liquid Glass Miami', version: '3.8.0' },
         appCapabilities: {},
         protocolVersion: '2026-01-26',
       });

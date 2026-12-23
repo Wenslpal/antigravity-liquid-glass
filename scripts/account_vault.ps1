@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('save', 'switch', 'add-new')]
+  [ValidateSet('save', 'switch', 'add-new', 'read-tokens')]
   [string]$Action,
   [string]$VaultFile = "",
   [string]$ExpectedEmail = "",
@@ -11,6 +11,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot '_common.ps1')
 
 $vaultRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'data\vault'
 $logFile = Join-Path $vaultRoot 'switch.log'
@@ -173,74 +174,20 @@ function Write-BytesAtomic([string]$destPath, [byte[]]$bytes) {
   }
 }
 
-function Find-AntigravityLaunch {
-  $exe = $null
-  $argsStr = ""
-  try {
-    $procs = Get-CimInstance Win32_Process -Filter "Name='Antigravity.exe'" -ErrorAction SilentlyContinue
-    foreach ($p in $procs) {
-      if (-not $p.ExecutablePath -or -not (Test-Path $p.ExecutablePath)) { continue }
-      $cl = [string]$p.CommandLine
-      # Ignore child Electron processes (--type=...) and Node sidecar runners (--import=...)
-      if ($cl -match '--type=' -or $cl -match '--import=') { continue }
-      $exe = $p.ExecutablePath
-      if ($cl -match '^"[^"]+"\s*(.*)$') { $argsStr = $Matches[1].Trim() }
-      elseif ($cl -match '^\S+\s*(.*)$') { $argsStr = $Matches[1].Trim() }
-      # Strip volatile remote-debugging-port=0 if present so relaunch stays clean
-      $argsStr = ($argsStr -replace '(?:^|\s)--remote-debugging-port=\S+', '').Trim()
-      break
-    }
-  } catch {}
-  if (-not $exe) {
-    $cands = @(
-      "$env:LOCALAPPDATA\Programs\antigravity\Antigravity.exe",
-      "$env:LOCALAPPDATA\Programs\Antigravity\Antigravity.exe"
-    )
-    foreach ($c in $cands) {
-      if (Test-Path $c) { $exe = $c; break }
-    }
+function Stop-AntigravityStack($launchInfo = $null) {
+  $installDir = if ($launchInfo -and $launchInfo.Exe) { Split-Path -Parent $launchInfo.Exe } else { Join-Path $env:LOCALAPPDATA 'Programs\antigravity' }
+  Write-VaultLog "Stopping Antigravity and scoped language_server under $installDir..."
+  foreach ($p in (Get-AntigravityStackProcesses $installDir)) {
+    Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction SilentlyContinue
   }
-  return @{ Exe = $exe; Args = $argsStr }
-}
-
-function Start-AntigravityClean($launchInfo) {
-  if (-not $launchInfo -or -not $launchInfo.Exe -or -not (Test-Path $launchInfo.Exe)) {
-    Write-VaultLog "WARN: Antigravity.exe not found for relaunch"
-    return
-  }
-  if ($launchInfo.Args) {
-    Write-VaultLog "Launching: $($launchInfo.Exe) $($launchInfo.Args)"
-    Start-Process -FilePath $launchInfo.Exe -ArgumentList $launchInfo.Args
-  } else {
-    Write-VaultLog "Launching: $($launchInfo.Exe)"
-    Start-Process -FilePath $launchInfo.Exe
-  }
-}
-
-function Wait-FileUnlocked([string]$filePath, [int]$timeoutMs = 5000) {
-  if (-not (Test-Path $filePath)) { return $true }
-  $deadline = (Get-Date).AddMilliseconds($timeoutMs)
-  while ((Get-Date) -lt $deadline) {
-    try {
-      $fs = [System.IO.File]::Open($filePath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
-      $fs.Dispose()
-      return $true
-    } catch {
-      Start-Sleep -Milliseconds 150
-    }
-  }
-  return $false
-}
-
-function Stop-AntigravityStack {
-  Write-VaultLog "Stopping Antigravity and language_server..."
-  Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   $deadline = (Get-Date).AddSeconds(9)
   $allDead = $false
   while ((Get-Date) -lt $deadline) {
-    $alive = @(Get-Process -Name 'Antigravity','language_server*' -ErrorAction SilentlyContinue)
+    $alive = Get-AntigravityStackProcesses $installDir
     if ($alive.Count -eq 0) { $allDead = $true; break }
-    $alive | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($p in $alive) {
+      Stop-Process -Id ([int]$p.ProcessId) -Force -ErrorAction SilentlyContinue
+    }
     Start-Sleep -Milliseconds 200
   }
   if (-not $allDead) {
@@ -286,6 +233,39 @@ try {
     Write-VaultLog "ERR:MUTEX_TIMEOUT"
     Write-Output "ERR:MUTEX_TIMEOUT"
     exit 7
+  }
+
+  if ($Action -eq 'read-tokens') {
+    try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch {}
+    $items = @()
+    if ($vaultRoot -and (Test-Path $vaultRoot)) {
+      $bins = Get-ChildItem -Path $vaultRoot -Filter '*.bin' -File -ErrorAction SilentlyContinue
+      foreach ($bf in $bins) {
+        $accId = [System.IO.Path]::GetFileNameWithoutExtension($bf.Name)
+        if (-not $accId -or $accId -notmatch '^[a-fA-F0-9]+$') { continue }
+        try {
+          $encBytes = Read-BytesShared $bf.FullName
+          if ($null -eq $encBytes -or $encBytes.Length -lt 32) { continue }
+          $plainBytes = Unprotect-Bytes $encBytes
+          $obj = ([System.Text.Encoding]::UTF8.GetString($plainBytes)) | ConvertFrom-Json
+          if (-not $obj -or -not $obj.blobB64) { continue }
+          $blob = [Convert]::FromBase64String([string]$obj.blobB64)
+          $credJson = ([System.Text.Encoding]::UTF8.GetString($blob)) | ConvertFrom-Json
+          $tok = $credJson.token
+          if (-not $tok) { continue }
+          $items += [PSCustomObject]@{
+            id           = $accId
+            email        = [string]$credJson.id_token_email
+            accessToken  = [string]$tok.access_token
+            refreshToken = [string]$tok.refresh_token
+            expiry       = [string]$tok.expiry
+          }
+        } catch {}
+      }
+    }
+    $outJson = ConvertTo-Json -InputObject @($items) -Depth 4 -Compress
+    Write-Output $outJson
+    exit 0
   }
 
   if ($Action -eq 'save') {
@@ -335,7 +315,7 @@ try {
     try {
       Write-VaultLog "=== ADD-NEW ACCOUNT (local clear without Google revoke) ==="
       if ($RestartDelaySeconds -gt 0) { Start-Sleep -Seconds $RestartDelaySeconds }
-      Stop-AntigravityStack
+      Stop-AntigravityStack $launchInfo
       $stopped = $true
 
       $prevCred = [WinCredBridge]::ReadGeneric($TargetName)
@@ -413,7 +393,7 @@ try {
       if ($RestartDelaySeconds -gt 0) { Start-Sleep -Seconds $RestartDelaySeconds }
 
       # 2. Stop Antigravity + language_server and wait for real file-lock release
-      Stop-AntigravityStack
+      Stop-AntigravityStack $launchInfo
       $stopped = $true
 
       # 3. Capture previous state in memory for atomic rollback on any failure
